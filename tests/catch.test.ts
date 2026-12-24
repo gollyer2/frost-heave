@@ -77,7 +77,7 @@ test('a perfect catch saves you at the bank', () => {
 /** Tries a slide at several moments with a press at several moments. */
 const slides = (o: Parameters<typeof incoming>[0], x: number, ok: (log: ReturnType<typeof play>) => boolean) => {
   const { arrives } = incoming(o), good: { slide: number; press: number; log: ReturnType<typeof play> }[] = [];
-  for (let go = arrives - 0.3; go < arrives; go += 2 * DT) for (let press = arrives - 0.1; press < arrives + 0.15; press += 2 * DT) {
+  for (let go = arrives - 0.2; go < arrives; go += DT) for (let press = arrives - 0.1; press < arrives + 0.15; press += 2 * DT) {
     const c = incoming(o); c.m.a[0].x = x;
     const log = play(c.m, arrives + 0.9, { at: (t) => ({ mx: t > go ? 1 : 0, slide: t > go }), hold: [[press, press + 0.05]] });
     if (ok(log)) good.push({ slide: go - arrives, press: press - arrives, log });
