@@ -10,7 +10,9 @@ const SAVE = (o = {}) => ({ learned: ['first-2', 'sanna-2', 'pim-2', 'magnus-2',
 // A match that plays by itself: two computer players, the page as you see it.
 const DUEL = async ({ who, seed, wit = 0.4, hand }) => {
   const { Rival } = await import('/src/ai/rival.ts'), { STYLES } = await import('/src/ai/styles.ts'), { TOUR } = await import('/src/game/tour.ts'), app = fh.app; app.toCup(TOUR.find((s) => s.who === who)); await run(2); app.begin(); await run(0.6); if (app.where === 'lesson') app.skip(); await run(0.4); if (app.where !== 'match') app.go(); await run(1.5);
-  const p = fh.play; p.players[1].brain = new Rival(1, STYLES[who], seed + 50); p.players[0].brain = new Rival(0, { ...STYLES.oda, wit, ...(hand ? { hand, see: 0.34 } : {}), powers: undefined }, seed); p.controls = null; window.seen = []; const was = p.onEvent; p.onEvent = (e, m) => { window.seen.push({ ...e, at: m.t }); was(e, m); };
+  const p = fh.play; p.players[1].brain = new Rival(1, STYLES[who], seed + 50); p.players[0].brain = new Rival(0, { ...STYLES.oda, wit, ...(hand ? { hand, see: 0.34 } : {}), powers: undefined }, seed);
+  // The lane and the marker, as they are on the snow when a person plays: they show where this side really aims.
+  const b0 = p.players[0].brain, think = b0.input.bind(b0), hand0 = { aim: 0, look() {}, pressed: false }; b0.input = (m) => { const i = think(m); hand0.aim = i.ax; return i; }; p.controls = hand0; window.seen = []; const was = p.onEvent; p.onEvent = (e, m) => { window.seen.push({ ...e, at: m.t }); was(e, m); };
 };
 // Nothing is being announced, and there is one ball.
 const CLEAN = '(m) => m.balls.length === 1 && !fh.app.shout.classList.contains("in") && !fh.app.under.classList.contains("in") && m.phase === "rally"';
@@ -31,13 +33,13 @@ const SHOTS = {
   // The same as a small moving picture: the letters hit the bank, then you do. node tools/page.mjs gif (needs ffmpeg)
   gif: { only: true, size: [1260, 1000], save: SAVE(), play: COVER, arg: 0.35, film: { every: 0.06, n: 66, wide: 630, hold: 1.6 } },
   // A heavy ball comes at you, as you see it when you play.
-  1: { save: SAVE({ heaviest: 7 }), duel: { who: 'bruno', seed: 5 }, arg: +(process.env.AT ?? 0.6), async play(after) { const r = await until((m) => m.score[0] + m.score[1] >= 7 && Math.min(...m.score) > 1 && m.balls.some((b) => b.state === 'fly' && b.by === 1 && b.value >= 6 && b.z > -1.5 && b.z < 0.4)); await run(after); return r; } },
+  1: { save: SAVE({ heaviest: 7 }), duel: { who: 'bruno', seed: 11 }, arg: +(process.env.AT ?? 0.24), async play(after) { const r = await until((m) => m.score[0] + m.score[1] >= 7 && Math.min(...m.score) > 1 && m.balls.some((b) => b.state === 'fly' && b.by === 1 && b.value >= 6 && b.z > -1.5 && b.z < 0.4)); await run(after); return r; } },
   // The rival is thrown back, as the replay shows it.
   2: { save: SAVE({ won: WON('bruno', 'sanna'), power: 'time' }), duel: { who: 'pim', seed: 30, wit: 0.6 }, play: AGAIN, arg: { hit: true, after: 0.78, bare: true } },
   // The final: your own ball in the swing, the northern lights over it.
-  3: { save: SAVE({ won: WON('bruno', 'sanna', 'pim', 'magnus'), power: 'crystal' }), duel: { who: 'oda', seed: 22 }, async play() {
+  3: { save: SAVE({ won: WON('bruno', 'sanna', 'pim', 'magnus'), power: 'crystal' }), duel: { who: 'oda', seed: 22 }, arg: +(process.env.AT ?? 0.45), async play(after) {
     const r = await until((m) => { const b = m.held(0); return clean(m) && b && b.state === 'held' && b.value >= 6 && Math.min(...m.score) > 1; }); fh.camera.mode = 'free';
-    const a = fh.play.match.a[0], cam = fh.stage.cam; fh.camera.mode = 'free'; cam.position.set(a.x + 1.5, 0.75, a.z + 3.6); cam.fov = 56; cam.updateProjectionMatrix(); cam.lookAt(a.x * 0.6 - 0.2, 2.5, -8); cam.updateMatrixWorld(); await run(0.5); return r;
+    const a = fh.play.match.a[0], cam = fh.stage.cam; fh.camera.mode = 'free'; cam.position.set(a.x + 1.5, 0.75, a.z + 3.6); cam.fov = 56; cam.updateProjectionMatrix(); cam.lookAt(a.x * 0.6 - 0.2, 2.5, -8); cam.updateMatrixWorld(); await run(after); return r;
   } },
   // Not for the page: the last ball of a match once more, from the moment the snow has blown over the picture. HIT=1: from just before it strikes.
   again: { only: true, save: SAVE({ won: WON('bruno') }), duel: { who: process.env.WHO ?? 'sanna', seed: 21, wit: +(process.env.WIT ?? 0.4), hand: +(process.env.HAND ?? 0) }, play: AGAIN, arg: { hit: !!process.env.HIT, after: 0 } },
