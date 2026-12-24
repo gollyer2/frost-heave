@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURT } from '../sim/tune.ts';
 import { NOISE } from './noise.ts';
 
@@ -15,10 +16,17 @@ export class Powder {
   private u: Record<string, THREE.IUniform>;
 
   constructor(sun: THREE.Vector3) {
-    const g = new THREE.IcosahedronGeometry(1, 1), at = g.attributes.position;
-    for (let i = 0; i < at.count; i++) { this.v.fromBufferAttribute(at, i); const k = 0.72 + 0.4 * Math.abs(Math.sin(this.v.x * 5.1 + this.v.y * 3.7) * Math.cos(this.v.z * 4.3 + this.v.y)); at.setXYZ(i, this.v.x * k, this.v.y * k * 0.86, this.v.z * k); }
+    // Several crumbs pressed together, not a cut stone.
+    const ball = new THREE.IcosahedronGeometry(1, 3); ball.deleteAttribute('uv'); ball.deleteAttribute('normal'); const g = mergeVertices(ball, 1e-3), at = g.attributes.position;
+    const bits = Array.from({ length: 7 }, (_, i) => new THREE.Vector3(Math.sin(i * 2.4) * 0.52, Math.cos(i * 1.9) * 0.4, Math.sin(i * 3.7 + 1) * 0.5)), size = [0.62, 0.5, 0.55, 0.42, 0.48, 0.38, 0.44];
+    for (let i = 0; i < at.count; i++) { this.v.fromBufferAttribute(at, i).normalize(); let far = 0.42; bits.forEach((b, k) => { const d = this.v.dot(b), h = b.lengthSq() - d * d, r = size[k]; if (h < r * r) far = Math.max(far, d + Math.sqrt(r * r - h)); }); at.setXYZ(i, this.v.x * far, this.v.y * far, this.v.z * far); }
     g.computeVertexNormals();
-    this.lumps = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.95, color: '#ffffff' }), LUMPS);
+    const soft = new THREE.MeshStandardMaterial({ roughness: 0.95, color: '#ffffff' });
+    soft.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position*3.4+float(gl_InstanceID%97);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vO; ${NOISE}`).replace('#include <color_fragment>', '{ // The dye sits on one side of a lump.\n float d=smoothstep(.34,.56,vn3(vO*.62)*.8+vn3(vO*2.1)*.2); diffuseColor.rgb*=mix(vec3(.93,.95,.99),vColor.rgb,d); }').replace('#include <normal_fragment_maps>', 'normal=normalize(normal+(vec3(vn3(vO),vn3(vO+7.3),vn3(vO+15.1))-.5)*.85+(vec3(vn3(vO*3.1),vn3(vO*3.1+5.),vn3(vO*3.1+11.))-.5)*.4);');
+    };
+    this.lumps = new THREE.InstancedMesh(g, soft, LUMPS);
     this.lumps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LUMPS * 3).fill(1), 3);
     this.lumps.count = 0; this.lumps.frustumCulled = false; this.lumps.castShadow = false; this.lumps.receiveShadow = true;
     this.geo = new THREE.InstancedBufferGeometry();
@@ -50,7 +58,7 @@ export class Powder {
     for (let k = 0; k < n; k++) {
       const i = (this.ln++ % LUMPS) * 12, a = this.l, r = () => (Math.random() + Math.random() - 1) * spread, big = size * (0.25 + 0.95 * Math.random() ** 2.4);
       a[i] = x + r() * 0.02; a[i + 1] = Math.max(0.02, y + r() * 0.02); a[i + 2] = z + r() * 0.02; a[i + 3] = vx + r(); a[i + 4] = vy + Math.abs(r()) * 0.7; a[i + 5] = vz + r();
-      a[i + 6] = big; a[i + 7] = 0; const w = Math.random() < dyed ? 0.55 + Math.random() * 0.45 : 0.04;
+      a[i + 6] = big; a[i + 7] = 0; const w = Math.random() < dyed ? 1 : 0;
       a[i + 8] = WHITE.r + (col.r - WHITE.r) * w; a[i + 9] = WHITE.g + (col.g - WHITE.g) * w; a[i + 10] = WHITE.b + (col.b - WHITE.b) * w; a[i + 11] = 0.45 + Math.random() * 0.9;
     }
   }

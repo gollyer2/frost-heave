@@ -88,17 +88,13 @@ def stand():
     S.on((-e, top + 0.088, -3.09), (e, top + 0.088, -3.09), 0.185, 0.125, 0.018, end=0.0001)
     S.on((-e, FLOOR[0] + 0.388, -0.065), (e, FLOOR[0] + 0.388, -0.065), 0.095, 0.062, 0.012, end=0.0001)
     for k in range(3):                                        # drifted behind the feet, trodden flat in front
-        zf = (-0.10, -1.27, -2.15)[k]
-        zb = EDGE[k] - 0.035
-        y = FLOOR[k] - 0.002
-        S.on((-e, y, (zf + zb) / 2 + 0.02), (e, y, (zf + zb) / 2 + 0.02), abs(zf - zb) - 0.06, 0.026, 0.004, end=0.0001, uneven=0.8)
-        S.on((-e, y, zb + 0.035), (e, y, zb + 0.035), 0.10, 0.085, 0.002, end=0.0001, uneven=1.3)
+        trodden(J.p, FLOOR[k], (-0.150, -1.300, -2.180)[k], EDGE[k] - 0.041, 11 + k)
         ys = FLOOR[k] + SEAT - 0.004                          # a ridge at the back of the seat, where nobody sits
         S.on((-e, ys, EDGE[k] - 0.315), (e, ys, EDGE[k] - 0.315), 0.075, 0.050, 0.004, end=0.0001, uneven=1.2)
     for x in X:
         S.on((x, 0.158, -0.24), (x, 0.158, -0.98), 0.13, 0.07, 0.01)
         S.on((x, 0.158, -1.16), (x, 0.158, -1.86), 0.13, 0.05, 0.01)
-    S.on((-e, -0.04, -0.02), (e, -0.04, -0.02), 0.30, 0.20, 0.02, end=0.0001)
+    S.on((-e, -0.085, 0.02), (e, -0.085, 0.02), 0.46, 0.225, 0.02, end=0.0001)
 
     def under(P):
         y, z = P[:, 1], P[:, 2]
@@ -109,12 +105,39 @@ def stand():
             h |= (y < FLOOR[k] + SEAT - 0.010) & (y > FLOOR[k] + 0.10) & (z < EDGE[k] - 0.05) & (z > EDGE[k] - 0.40)
         h |= (y < top + 0.080) & (np.abs(z + 3.09) < 0.085) & (y > top)
         h |= (y < FLOOR[0] + 0.380) & (np.abs(z + 0.065) < 0.042) & (y > FLOOR[0] + 0.3)
-        h |= (y < 0.152) & (np.abs(np.abs(P[:, 0]) - (np.abs(P[:, 0]) > 1) * 2.415) < 0.062)
+        h |= (y < 0.152) & (np.abs(np.abs(P[:, 0]) - (np.abs(P[:, 0]) > 1) * 2.415) < 0.062) & (z < -0.15)
+        h |= y < -0.012
         return h
-    V, N, T = S.mesh(2600, under, cell=0.021, fuse=0.045, clip=2.512)
+    V, N, T = S.mesh(1700, under, cell=0.021, fuse=0.045, clip=2.512)
     J.p.add("snow", V, N, snow_uv(V, N), T)
     # neighbours to the left and right count for the shade
     return shade(J.p, 0.8, deep=0.36)
+
+
+def trodden(p, y, zf, zb, seed, L=5.0, n=46):
+    """Snow on a floor: flattened by boots, a soft ragged edge in front, a small drift against the board behind. Repeats every L."""
+    from court_fast import vnp
+    q = lambda x, z, f, k: np.array([[vnp(a * f, b * f, 0.5, seed * 7 + k, int(round(L * f)), 1 << 20) for a, b in zip(u, w)] for u, w in zip(x, z)])
+    x = np.linspace(-L / 2 - L / n, L / 2 + L / n, n + 3)
+    t = np.array([0.0, 0.0, 0.02, 0.09, 0.36, 0.66, 0.84, 0.94, 1.0])
+    X = np.repeat(x[:, None], len(t), 1)
+    e = zf - 0.045 + 0.050 * q(X, X * 0, 1.2, 1) + 0.022 * q(X, X * 0, 3.6, 2)
+    Z = e + (zb - e) * t
+    up = 0.021 + 0.008 * q(X, Z, 2.0, 3) + 0.006 * q(X, Z, 4.4, 4)
+    drift = 0.075 * (1 + 0.55 * q(X, X * 0, 1.0, 5) + 0.30 * q(X, X * 0, 3.0, 6))
+    Y = y + up * np.array([0, 0.45, 0.80, 1, 1, 1, 1, 1, 1]) + drift * np.array([0, 0, 0, 0, 0, 0.10, 0.42, 0.80, 1.0])
+    Y[:, 0] = y - 0.004
+    Z[:, 1] = e[:, 1] - 0.004
+    P = np.stack([X, Y, Z], -1)
+    N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))
+    N = unit(N * np.sign(N[..., 1:2].mean()))
+    N[:, 0] = unit(N[:, 0] * [1, 0.3, 1] + [0, 0, 0.5])
+    P, N = P[1:-1], N[1:-1]
+    a, b = np.meshgrid(np.arange(n), np.arange(len(t) - 1), indexing="ij")
+    i = (a * len(t) + b).ravel()
+    T = np.vstack([np.stack([i, i + len(t), i + len(t) + 1], 1), np.stack([i, i + len(t) + 1, i + 1], 1)])
+    V, N = P.reshape(-1, 3), N.reshape(-1, 3)
+    p.add("snow", V, N, snow_uv(V, N), facing(V, T, N))
 
 
 def rows():
@@ -419,6 +442,10 @@ def scoreboard():
     b((0, peak + 0.075, dz0 - 0.04), (0, peak + 0.075, dz1 + 0.05), 0.10, 0.075, kind="beam", seg=0.3)          # ridge
     b((0, peak - 0.40, dz1 - 0.02), (0, peak + 0.20, dz1 - 0.02), 0.07, 0.07, up=(0, 0, 1), kind="beam", seg=0.4, taper=0.9)     # king post
     b((-0.66, peak - 0.315, dz1 - 0.035), (0.66, peak - 0.315, dz1 - 0.035), 0.05, 0.10, up=(0, 1, 0), kind="beam", seg=0.5)
+    for x in (-1.23, 1.23):                                   # two lanterns that light the plates
+        yy = eave - 0.055 + (2.46 - abs(x)) / 2.46 * (peak - eave + 0.055) - 0.13
+        J.tube([(x, yy, dz1 - 0.12), (x, yy - 0.16, dz1 - 0.12)], 0.006, 4)
+        lantern(J, (x, yy - 0.15, dz1 - 0.12), 0.20, 0.062)
     # ladder up to the gallery
     for x in (1.60, 1.98):
         b((x, -0.03, 1.42), (x, 3.34, 0.665), 0.045, 0.075, up=(0, 0, 1), seg=0.8)
@@ -439,8 +466,8 @@ def scoreboard():
         zc = (dz0 + dz1) / 2
         S.on(E + n * 0.045 - d * 0.02 + [0, 0, zc], P + n * 0.045 + d * 0.03 + [0, 0, zc], dz1 - dz0 + 0.02, 0.235, 0.034, end=0.18, up=n, uneven=0.50)
     S.on((0, peak + 0.095, dz0 - 0.01), (0, peak + 0.095, dz1 + 0.02), 0.40, 0.185, 0.02, end=0.14, uneven=0.4)
-    S.on((-2.00, 3.026, 0.50), (1.35, 3.026, 0.50), 0.20, 0.075, 0.012, uneven=1.0)
-    S.on((-1.99, 3.026, 0.20), (1.99, 3.026, 0.20), 0.18, 0.030, 0.0, uneven=1.2)
+    S.on((-1.99, 3.024, 0.50), (1.34, 3.024, 0.50), 0.19, 0.085, 0.012, end=0.14, uneven=0.7)
+    S.on((-1.98, 3.024, 0.205), (1.18, 3.024, 0.205), 0.17, 0.060, 0.004, end=0.12, uneven=0.7)
     S.on((-0.36, 3.655, 0.012), (0.36, 3.655, 0.012), 0.030, 0.026, 0.0)
     for x in legs:
         S.on((x, 0.16, 0.02), (x, 0.13, 0.40), 0.17, 0.10, 0.01)

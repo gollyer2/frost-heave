@@ -64,6 +64,9 @@ class Glb:
         """prims: [(material, V, N, UV or None, C or None, T)]. Vertices nobody uses are dropped."""
         ps = []
         for m, V, N, UV, C, T in prims:
+            if m == "snow":
+                from court_kit import snow_split
+                V, N, UV, C, T = snow_split(np.asarray(V, float), np.asarray(N, float), np.asarray(C, float), np.asarray(T, int), 0.55 if name.startswith("Pine") else 0.9)
             T = np.asarray(T, int)
             V = np.asarray(V, float)
             a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]

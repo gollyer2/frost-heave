@@ -40,12 +40,12 @@ export class Marks {
           float e=abs(vP.y)/(h.y*.62)+ (vn(vW*17.)-.5)*.35, en=max(0.,abs(vP.x)-(h.x-h.y))/(h.y*.62); e=length(vec2(e,en)); dig=vB.z*smoothstep(1.,.45,e)*(.86+.28*g); heap=vB.w*smoothstep(.85,1.12,e)*smoothstep(1.6,1.15,e)*(.4+1.1*g); firm=smoothstep(1.,.6,e);
         } else if(vT<1.5){ // a boot: ball and heel, with a waist
           vec2 p=vP/vec2(.155,.058); float wide=mix(.74,1.,smoothstep(-.35,.45,p.x))*mix(1.,.80,smoothstep(.62,1.,p.x)); float e=length(vec2(max(0.,abs(p.x)-.45)/.55,p.y/wide)); float arch=1.-.55*exp(-pow((p.x+.18)*4.6,2.)); float tread=.88+.12*step(.45,fract(p.x*5.2)); dig=vB.z*smoothstep(1.03,.80,e)*arch*tread; heap=vB.w*smoothstep(.95,1.12,e)*smoothstep(1.55,1.12,e)*(.3+g); firm=smoothstep(1.,.8,e);
-        } else if(vT<2.5){ float d=splash(vP,h.x,vC.w); heap=vB.w*d*(.35+1.3*g); dig=vB.z*smoothstep(.45,.0,length(vP)/h.x);
+        } else if(vT<2.5){ float R=h.x/1.4, d=splash(vP,R,vC.w); heap=vB.w*d*(.35+1.3*g); dig=vB.z*smoothstep(.45,.0,length(vP)/R);
         } else if(vT<3.5){ float l=length(vP)/h.x+(vn(vW*11.)-.5)*.30; dig=vB.z*smoothstep(.72,.1,l); heap=vB.w*smoothstep(.62,.8,l)*smoothstep(1.,.8,l)*(.3+1.2*g);
         } else { float l=length(vP/h); heap=vB.w*smoothstep(1.,.2,l+(g-.5)*.4)*(.5+g); }
         gl_FragColor=vec4(dig,heap,firm,1.); }` });
     this.dyeM = new THREE.ShaderMaterial({ vertexShader, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      fragmentShader: `${common} void main(){ if(vT<1.5||vT>2.5) discard; float d=splash(vP,vB.x,vC.w), g=vn(vW*30.)*.6+vn(vW*75.)*.4; float mid=1.-smoothstep(.25,.75,length(vP)/vB.x); gl_FragColor=vec4(vC.rgb*(.86+.28*g),d*mix(.35+.6*smoothstep(.2,.65,g),.97,mid)); }` });
+      fragmentShader: `${common} void main(){ if(vT<1.5||vT>2.5) discard; float R=vB.x/1.4, d=splash(vP,R,vC.w), g=vn(vW*30.)*.6+vn(vW*75.)*.4; float mid=1.-smoothstep(.25,.75,length(vP)/R); gl_FragColor=vec4(vC.rgb*(.86+.28*g),d*mix(.35+.6*smoothstep(.2,.65,g),.97,mid)); }` });
     this.mesh = new THREE.Mesh(this.geo, this.digM); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
   }
 
@@ -64,7 +64,7 @@ export class Marks {
   /** One boot, angle along x to z. */
   boot(x: number, z: number, angle: number, deep = 0.028) { this.put(FOOT, x, z, angle, 0.21, 0.11, deep, deep * 0.5); }
   /** A ball bursts: dye and crumbs, thrown on the way it flew. */
-  splash(x: number, z: number, vx: number, vz: number, size: number, col: THREE.Color) { this.put(SPLAT, x, z, Math.atan2(vz, vx), size, size, 0.02, 0.035, col); }
+  splash(x: number, z: number, vx: number, vz: number, size: number, col: THREE.Color) { this.put(SPLAT, x, z, Math.atan2(vz, vx), size * 1.4, size * 1.4, 0.02, 0.035, col); }
   pit(x: number, z: number, r: number, deep: number) { this.put(PIT, x, z, Math.random() * 6, r, r, deep, deep * 0.7); }
   heap(x: number, z: number, r: number, high: number) { this.put(HEAP, x, z, Math.random() * 6, r, r * 0.8, 0, high); }
   clear() { this.wipe = true; this.n = 0; }

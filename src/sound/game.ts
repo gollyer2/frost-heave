@@ -1,4 +1,3 @@
-import { inAir, isSliding } from '../sim/athlete.ts';
 import { right, type Side } from '../sim/court.ts';
 import type { Match, MatchEvent } from '../sim/match.ts';
 import { turnOf } from '../sim/swing.ts';
@@ -13,7 +12,7 @@ const deep = (v: number) => 1.1 - ((v - 1) % 3) * 0.09;
 export class MatchSound {
   /** 0 nobody cares, 1 everybody is on their feet. */
   heat = 0;
-  private x: Mixer; private near = 0; private said = -1; private way = [0, 0]; private quiet = 0; private t = 0;
+  private x: Mixer; private near = 0; private said = -1; private quiet = 0; private t = 0;
 
   constructor(x: Mixer) { this.x = x; }
 
@@ -42,13 +41,15 @@ export class MatchSound {
     else if (e.t === 'over') x.play('horn_end', { v: 0.8, delay: 0.7, wet: 0.4 });
   }
 
+  /** A boot in the snow. */
+  step(x: number, z: number, v: number) { this.x.play('step', { x, z, v: 0.3 + v * 0.035, gap: 0.04 }); }
+
   /** ear: where the camera stands. big: this point can decide the match. */
   frame(m: Match, dt: number, ear: { x: number; z: number }, big: boolean) {
     const x = this.x; x.ear = ear; this.t += dt;
     for (const s of [0, 1] as Side[]) {
-      const a = m.a[s], v = Math.hypot(a.vx, a.vz), k = s === 0 ? 1 : 0.35;
+      const a = m.a[s], k = s === 0 ? 1 : 0.35;
       if (a.push > 0) x.loop('skid_loop', 0.9 * k, 0.9 + a.push * 0.1);
-      if (!inAir(a) && !isSliding(a) && a.hands !== 'down' && a.push <= 0) { this.way[s] += v * dt; if (this.way[s] > (v > 5 ? 0.86 : 0.6) && v > 0.8) { this.way[s] = 0; x.play('step', { x: a.x, z: a.z, v: 0.3 + v * 0.035, gap: 0.05 }); } }
       const w = a.swing, b = m.held(s);
       if (w && b && a.push <= 0) {
         const T = turnOf(w, b.value), left = (1 - w.angle / (Math.PI * 2)) * T, name = `whoosh_${size(b.value)}`, id = w.passes + (s + 1) * 100 + Math.round(b.value) * 1000;

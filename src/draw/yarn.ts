@@ -60,9 +60,11 @@ export function plate(what: string, col: string, base: HTMLImageElement | ImageB
   if (base) g.drawImage(base as CanvasImageSource, 0, 0, c.width, c.height); else { g.fillStyle = '#d9d2c2'; g.fillRect(0, 0, c.width, c.height); }
   if (what) {
     const { lines, width } = strokes(what), k = 0.53, ox = (c.width - width * k) / 2, oy = (c.height - 700 * k) / 2 + 8, w = 78;
-    g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'multiply';
+    // One coat of paint, laid on in one go, so strokes that cross do not double.
+    const coat = document.createElement('canvas'); coat.width = c.width; coat.height = c.height; const q = coat.getContext('2d')!; q.lineCap = q.lineJoin = 'round'; q.strokeStyle = col; q.lineWidth = w;
+    for (const l of lines) { q.beginPath(); l.forEach(([x, y], i) => (i ? q.lineTo(ox + x * k, oy + y * k) : q.moveTo(ox + x * k, oy + y * k))); q.stroke(); }
+    g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.96; g.drawImage(coat, 0, 0); g.globalCompositeOperation = 'source-over'; g.lineCap = g.lineJoin = 'round'; const dark = mix(new THREE.Color(col), new THREE.Color('#0b1430'), 0.3); g.strokeStyle = dark;
     for (const l of lines) {
-      g.strokeStyle = col; g.globalAlpha = 0.96; g.lineWidth = w; g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(ox + x * k, oy + y * k) : g.moveTo(ox + x * k, oy + y * k))); g.stroke();
       // Bristles: the paint lies thicker along some of them.
       for (let j = 0; j < 9; j++) { const d = (j / 8 - 0.5) * w * 0.9; g.globalAlpha = 0.10 + Math.random() * 0.22; g.lineWidth = 2 + Math.random() * 5; g.beginPath(); even(l, 18).forEach((p, i) => { const x = ox + p.x * k - Math.sin(p.a) * d, y = oy + p.y * k + Math.cos(p.a) * d; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); }
     }

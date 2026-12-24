@@ -42,7 +42,7 @@ export class Bank {
         vec3 sm=normalize(vWN);
         float g0=relief(q2*1.3); vec2 gr=vec2(relief(q2*1.3+vec2(.03,0.))-g0,relief(q2*1.3+vec2(0.,.03))-g0)/.03*.03;
         // Seen from the court the hollow goes away from you, so its slopes face its middle.
-        vec3 wall=normalize(sm+vec3(hx,hy,0.)/e2*.35*clamp(abs(sm.z)*1.4,0.,1.)); wn=normalize(wall+vec3(-gr.x,-gr.y*.6,0.));
+        vec3 wall=normalize(sm+vec3(hx,hy,0.)/e2*.35*clamp(abs(sm.z)*1.4,0.,1.)); wn=normalize(wall+vec3(-gr.x,-gr.y*.6,0.)*.8);
         shade=1.-clamp(h1*1.5,0.,.72); tint=mix(vec3(1.),vec3(.66,.78,1.),clamp(h1*1.8,0.,.8));
         if(uCut>.5&&vW.y>.34+vn(vec2(vW.x*3.,1.))*.1) discard;`, `varying float vH; varying vec2 vB; uniform float uCut; ${shape}`);
     const was = m.onBeforeCompile;
@@ -50,7 +50,7 @@ export class Bank {
       was.call(m, sh, r);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying float vH; varying vec2 vB; ${NOISE} ${shape}
           vec3 at(vec3 p){ float b=bumps(p.xy+vec2(0.,p.z)); float h=hole(p.xy)*step(p.z,.6); float low=smoothstep(0.,.5,p.y); return vec3(p.x,p.y*(1.+.05*(vn(vec2(p.x*.8,uS))-.5)*step(1.,p.y))+b*.25*smoothstep(1.8,3.,p.y),uS*(uHalf+p.z+b*(.35+.35*low)+.12+h)); }`)
-        .replace('#include <beginnormal_vertex>', 'vec3 p0=at(position); float ee=.03; float yy=position.y>2.8?0.:ee; vec3 px=at(position+vec3(ee,0.,0.))-p0, py=at(position+vec3(0.,yy,yy>0.?0.:ee))-p0; vec3 objectNormal=normalize(cross(px,py)); vH=hole(position.xy); vB=position.xy;')
+        .replace('#include <beginnormal_vertex>', 'vec3 p0=at(position); float ee=.03; float yy=position.y>2.8?0.:ee; vec3 px=at(position+vec3(ee,0.,0.))-p0, py=at(position+vec3(0.,yy,yy>0.?0.:ee))-p0; vec3 objectNormal=-uS*normalize(cross(px,py)); vH=hole(position.xy); vB=position.xy;')
         .replace('#include <begin_vertex>', 'vec3 transformed=p0;');
     };
     this.mesh = new THREE.Mesh(g, m); this.mesh.receiveShadow = false; this.mesh.frustumCulled = false;

@@ -22,21 +22,25 @@ export class Play {
   match: Match; world: World; camera: Camera; controls: Controls | null; players: [Player, Player];
   /** Told about everything that happens: sounds, scores, lessons. */
   onEvent: (e: MatchEvent, m: Match) => void = () => {};
+  onStep: (s: Side, x: number, z: number, speed: number) => void = () => {};
   paused = false; guide = { path: true, ring: true };
   /** Time runs this fast; a stop on impact is a moment at 0. */
   pace = 1;
   t = 0;
-  private stop = 0; private acc = 0; private real = 0; private last = 0;
+  private ways = [1, 1]; private ball3 = new THREE.Vector3(); private stop = 0; private acc = 0; private real = 0; private last = 0;
   private views = new Map<Ball, BallView>(); private spare: BallView[] = [];
   private was: [Pose, Pose]; private now: [Pose, Pose]; private ballWas = new Map<Ball, THREE.Vector3>(); private ballNow = new Map<Ball, THREE.Vector3>();
   private input: Input = noInput(0); private feet = [{ way: 0, side: 1, x: 0, z: 0 }, { way: 0, side: 1, x: 0, z: 0 }];
-  private pressed: [boolean, boolean] = [false, false]; private poses: [Pose, Pose]; private v = new THREE.Vector3();
+  private head = [new THREE.Vector3(), new THREE.Vector3()]; private poses: [Pose, Pose]; private v = new THREE.Vector3();
 
   constructor(world: World, camera: Camera, controls: Controls | null, players: [Player, Player], o: { first?: Side; target?: number } = {}) {
     this.match = new Match(o); this.world = world; this.camera = camera; this.controls = controls; this.players = players;
     const p = () => [0, 1].map((s) => this.pose(this.match.a[s])) as [Pose, Pose];
     this.was = p(); this.now = p(); this.poses = p();
-    for (const q of players) world.scene.add(q.figure.group);
+    players.forEach((q, s) => {
+      world.scene.add(q.figure.group);
+      if ('onStep' in q.figure) q.figure.onStep = (x, z, yaw, v) => { world.marks.boot(x, z, yaw, 0.02 + 0.012 * Math.min(1, v / 6)); if (v > 4) world.powder.lump(x, 0.03, z, -this.match.a[s].vx * 0.12, 1.1, -this.match.a[s].vz * 0.12, 3, 0.8, 0.02); if (v > 0.6) this.onStep(s as Side, x, z, v); };
+    });
     world.guide.color(players[0].dye, players[1].dye); camera.jump(this.match.a[0]);
   }
 
@@ -69,6 +73,7 @@ export class Play {
     const m = this.match, [p0, p1] = this.players;
     const i0 = p0.brain ? p0.brain.input(m) : this.controls!.step(until, this.input), i1 = p1.brain!.input(m);
     [this.was, this.now] = [this.now, this.was]; [this.ballWas, this.ballNow] = [this.ballNow, this.ballWas];
+    for (const s of [0, 1] as const) this.ways[s] = m.a[s].swing?.way ?? this.ways[s];
     m.step(i0, i1); this.t += DT;
     for (const s of [0, 1] as const) Object.assign(this.now[s], this.pose(m.a[s]));
     this.ballNow.clear(); for (const b of m.balls) this.ballNow.set(b, new THREE.Vector3(b.x, b.y, b.z));
@@ -90,7 +95,7 @@ export class Play {
       else for (const o of off) powder.lump(a.x + nx * o, 0.05, a.z + nz * o + ahead(a.side) * -0.12, 0, 1.6, -ahead(a.side) * 2.2, 1, 1.1, 0.03);
       q.x = a.x; q.z = a.z; return;
     }
-    q.way += d; q.x = a.x; q.z = a.z;
+    q.way += d; q.x = a.x; q.z = a.z; if (this.players[a.side].figure.onStep) return;
     if (q.way > (v > 5 ? 0.86 : 0.6) && v > 0.8) {
       q.way = 0; q.side = -q.side; const n = Math.hypot(a.vx, a.vz) || 1, face = Math.atan2(ahead(a.side), 0) + (a.vx / n) * 0.5 * ahead(a.side) * -1;
       marks.boot(a.x + (-a.vz / n) * 0.11 * q.side, a.z + (a.vx / n) * 0.11 * q.side, face, 0.022 + 0.012 * Math.min(1, v / 6));
@@ -116,6 +121,7 @@ export class Play {
       if (mine) cam.knock(e.perfect ? 0.12 : 0.18 + e.value * 0.045, 0, 0, e.perfect ? 0.05 : 0.10 + e.value * 0.02);
     } else if (e.t === 'throw') {
       const b = m.balls.find((q) => q.by === e.side && q.state === 'fly'); if (b) powder.lump(b.x, b.y, b.z, b.vx * 0.35, 0.6, b.vz * 0.35, 7 + e.value, 1.6, 0.03);
+      this.players[e.side].figure.heave?.(e.kind, this.ways[e.side]);
       if (e.side === 0) cam.knock(0.08 + e.value * 0.02, 0, 0, -0.05 - e.value * 0.012);
     } else if (e.t === 'bounce') {
       powder.lump(e.x, 0.05, e.z, 0, 2.2, 0, 12, 2.4, 0.045); powder.puff(e.x, 0.18, e.z, 0, 0.6, 0, 0.55, 0.55, 0.6); marks.pit(e.x, e.z, 0.42, 0.06);
@@ -161,6 +167,8 @@ export class Play {
       v.update(this.v.x, this.v.y, this.v.z, dt); v.streak.update(v.mesh.position, v.mesh.scale.x, b.state === 'fly', this.players[b.by].dye, this.camera.cam.position, dt);
       if (b.state === 'held' || b.state === 'pack') { at[b.by] = v.mesh.position; size[b.by] = v.mesh.scale.x; }
     }
+    const seen = m.balls.find((b) => b.state === 'fly') ?? m.balls[0], eyes = seen && this.views.get(seen) ? this.ball3.copy(this.views.get(seen)!.mesh.position) : null;
+    for (const s of [0, 1] as const) this.players[s].figure.look = eyes ?? this.head[s === 0 ? 1 : 0].copy(this.players[s === 0 ? 1 : 0].figure.group.position).setY(1.4);
     for (const s of [0, 1] as const) this.players[s].figure.update(m.a[s], this.poses[s], at[s], size[s], dt);
     const me = m.a[0], held = m.held(0), top = m.balls.reduce((q, b) => Math.max(q, b.value), 0), fallen = me.fell && me.fell.stage !== 'fly' ? me : null;
     this.camera.mode = this.camera.mode === 'free' ? 'free' : fallen && fallen.fell!.stage === 'lie' ? 'bank' : 'play';

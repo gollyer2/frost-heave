@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { COURT } from '../sim/tune.ts';
-import type { World } from './world.ts';
+import { landAt, type World } from './world.ts';
 
 export type Parts = Map<string, THREE.Object3D>;
 const loader = new GLTFLoader();
@@ -53,7 +53,7 @@ export class Board {
     const s = [l >= 10 ? `${Math.floor(l / 10)}` : '', `${l % 10}`, value ? `${value}` : '', r >= 10 ? `${Math.floor(r / 10) }` : '', `${r % 10}`];
     s.forEach((q, i) => { const p = this.plates[i]; if (p.next !== q || p.now === '?') { p.next = q; if (p.now === '?') { this.hang(i); p.t = 1; } else { p.t = 0; if (i !== 2) this.onPlate(); } } });
   }
-  private hang(i: number) { const p = this.plates[i]; p.now = p.next; p.mat.map = this.paint(p.now, i < 2 ? this.cols[0] : i > 2 ? this.cols[1] : '#23262e'); p.mat.needsUpdate = true; }
+  private hang(i: number) { const p = this.plates[i]; p.now = p.next; p.mat.map = this.paint(p.now, i < 2 ? this.cols[0] : i > 2 ? this.cols[1] : '#23262e'); if (p.mat.emissiveMap) p.mat.emissiveMap = p.mat.map; p.mat.needsUpdate = true; }
   update(dt: number) {
     this.plates.forEach((p, i) => {
       if (p.t >= 1) return; const was = p.t; p.t = Math.min(1, p.t + dt * (i === 2 ? 5 : 2.4));
@@ -119,8 +119,22 @@ export class Stadium {
     for (const s of [1, 2]) { const w = masts.filter((_, i) => (i < 3) === (s === 1)).map((m) => new THREE.Matrix4().multiplyMatrices(m, at(hang[0], hang[1], hang[2], H))); add(many(court.get('Pennant')!, w, (m) => { const q = (m as THREE.MeshStandardMaterial).clone(); q.side = THREE.DoubleSide; this.flutter(q); this.pennants.push({ m: q, side: s }); return q; })); }
     this.crowd = new Crowd(people, seats); add(this.crowd.group);
     this.board = new Board(court, paint); this.board.group.position.set(0, -0.35, -13.9); this.board.group.scale.setScalar(1.25); add(this.board.group);
+    this.nature(court);
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const q = m.material as THREE.MeshStandardMaterial; if (q.name === 'glow') { q.emissive.set('#ffb765'); q.emissiveIntensity = 2.2; } if (q.name === 'ice') { q.envMapIntensity = 1; m.renderOrder = 1; } } });
     world.scene.add(this.group);
+  }
+
+  /** Pines in loose groups on the slopes, a few rocks, and mountains all around. */
+  private nature(court: Parts) {
+    let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, of: THREE.Matrix4[][] = [[], [], []], rocks: THREE.Matrix4[][] = [[], []];
+    for (let g = 0; g < 26; g++) {
+      const a = (g / 26) * Math.PI * 2 + r() * 0.2, far = 30 + r() * 75, cx = Math.sin(a) * far * 0.95, cz = Math.cos(a) * far;
+      for (let i = 0; i < 2 + r() * 4; i++) { const x = cx + (r() - 0.5) * 16, z = cz + (r() - 0.5) * 16; if (Math.abs(x) < 17 && Math.abs(z) < 24) continue; of[Math.floor(r() * 3)].push(at(x, landAt(x, z) - 0.1, z, r() * 6.3, 0.62 + r() * 0.6)); }
+      if (r() < 0.5) { const x = cx + (r() - 0.5) * 20, z = cz + (r() - 0.5) * 20; if (Math.abs(x) > 17 || Math.abs(z) > 24) rocks[r() < 0.5 ? 0 : 1].push(at(x, landAt(x, z), z, r() * 6.3, 0.8 + r() * 1.4)); }
+    }
+    of.forEach((w, i) => { const p = court.get(`Pine_${i + 1}`); if (p && w.length) this.group.add(many(p, w)); });
+    rocks.forEach((w, i) => { const p = court.get(`Rock_${i + 1}`); if (p && w.length) this.group.add(many(p, w)); });
+    const p = court.get('Peaks'); if (p) { const c = p.clone(); c.position.y = -6; c.traverse((o) => { o.frustumCulled = false; }); this.group.add(c); }
   }
 
   private flutter(q: THREE.MeshStandardMaterial) { q.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.wave); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed=position; { float k=clamp(-position.y/1.4,0.,1.), ph=instanceMatrix[3].z*1.7; transformed.z+=k*(sin(uT*2.1+ph-position.y*3.)*.09+sin(uT*3.7+ph*2.+position.x*5.)*.03); }'); }; }

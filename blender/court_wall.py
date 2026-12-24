@@ -185,13 +185,13 @@ def wall_pile():
     e = 1.45
     S.on((0.180, 1.592, -e), (0.180, 1.592, e), 0.215, 0.046, 0.006, end=0.0001, uneven=1.2)
     S.on((0.50, -0.02, -e), (0.50, -0.02, e), 0.34, 0.42, 0.05, end=0.0001, uneven=0.9)
-    S.on((-0.005, -0.02, -e), (-0.005, -0.02, e), 0.075, 0.060, 0.012, end=0.0001, uneven=1.3)
+    S.on((-0.008, -0.022, -e), (-0.008, -0.022, e), 0.095, 0.078, 0.010, end=0.0001, uneven=0.8)
 
     def under(P):
         x, y = P[:, 0], P[:, 1]
         return (y < -0.004) | ((x > 0.03) & (x < THICK - 0.02) & (y < 1.590)) | ((np.abs(x - 0.168) < 0.128) & (y < 1.589) & (y > 1.4))
     V, N, T = S.mesh(1500, under, cell=0.017, fuse=0.03, clip=None)
-    k = np.abs(V[T].mean(1)[:, 2]) < 1.256
+    k = np.abs(V[T].mean(1)[:, 2]) < 1.266
     T = T[k]
     p.add("snow", V, N, snow_uv(V, N), T)
     return finish(p, order)
@@ -232,6 +232,11 @@ def end_pile():
             slush(p, rng, (0, lo + 0.01, z), (0, hi - 0.004, z), (0, 0, 1), x0 + 0.02, x1 - 0.02, 0.016)
         if lo:
             slush(p, rng, (0, lo, -0.41), (0, lo, 0.41), (0, 1, 0), x0 + 0.02, x1 - 0.02, 0.016)
+            q = Pile()                                         # the same across the two outer ends
+            slush(q, rng, (0, lo, x0 + 0.02), (0, lo, x1 - 0.02), (0, 1, 0), -END_LEN / 2 + 0.018, END_LEN / 2 - 0.018, 0.016)
+            V, N, U, C, T = q.get("snow")
+            V, N = V[:, [2, 1, 0]], N[:, [2, 1, 0]]
+            p.add("snow", V, N, U, facing(V, T, N), C)
     top = END_COURSES[-1][1]
     xc = (x0 + x1) / 2
     for i, dz in enumerate((-0.305, 0.0, 0.305)):

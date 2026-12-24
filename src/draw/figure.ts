@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ahead, right } from '../sim/court.ts';
 import { isSliding, type Athlete } from '../sim/athlete.ts';
+import type { Kind } from '../sim/ball.ts';
 import { BODY } from '../sim/tune.ts';
 
 /** What the picture needs to know about an athlete between two steps. */
@@ -9,6 +10,14 @@ export interface Pose { x: number; y: number; z: number; angle: number }
 /** Something that shows an athlete. */
 export interface Figure {
   group: THREE.Object3D;
+  /** Where the eyes go. */
+  look?: THREE.Vector3 | null;
+  /** Called for every boot that is set down. Without it the match guesses the steps. */
+  onStep?: ((x: number, z: number, yaw: number, speed: number) => void) | null;
+  /** The ball has left the mitts. */
+  heave?(kind: Kind, way: number): void;
+  /** Joy, defeat, a wave. */
+  play?(clip: string, loop?: boolean): void;
   update(a: Athlete, p: Pose, ball: THREE.Vector3 | null, size: number, dt: number): void;
 }
 

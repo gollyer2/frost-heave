@@ -86,6 +86,7 @@ def rot(axis, a):
 def facing(V, T, N):
     """Turn triangles so that their front is the side their normals point to."""
     T = np.array(T, int)
+    V, T, N = np.asarray(V, float), np.array(T, int), np.asarray(N, float)
     f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
     bad = (f * N[T].sum(1)).sum(1) < 0
     T[bad] = T[bad][:, ::-1]
@@ -446,6 +447,18 @@ def snow_uv(V, N, scale=0.9):
     k = (a[:, 1] < 0.55).astype(float)
     side = np.where(a[:, 0] > a[:, 2], V[:, 2], V[:, 0])
     return np.stack([V[:, 0] * (1 - k) + side * k, V[:, 2] * (1 - k) + V[:, 1] * k], 1) * scale
+
+
+def snow_split(V, N, C, T, scale=0.9):
+    """Every triangle takes the snow picture from the side it faces; points on a change of side are doubled. Returns V, N, UV, C, T."""
+    f = np.abs(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]))
+    k = np.where(f[:, 1] >= 0.62 * np.maximum(f[:, 0], f[:, 2]), 0, np.where(f[:, 0] > f[:, 2], 1, 2))
+    key = T * 3 + k[:, None]
+    u, inv = np.unique(key, return_inverse=True)
+    v, q = u // 3, u % 3
+    P = V[v]
+    U = np.where((q == 0)[:, None], P[:, [0, 2]], np.where((q == 1)[:, None], P[:, [2, 1]], P[:, [0, 1]])) * scale
+    return P, N[v], U, C[v], inv.reshape(-1, 3)
 
 
 # ------------------------------------------------------------------------------------------ soft shade

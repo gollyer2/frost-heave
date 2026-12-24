@@ -10,6 +10,12 @@ import { Snow, snowy } from './snow.ts';
 import { QUALITY, type Stage } from './stage.ts';
 import { plate } from './yarn.ts';
 
+/** How high the land lies: flat where people walk, then hills. */
+export function landAt(x: number, z: number): number {
+  const n = (a: number, b: number) => Math.sin(a * 1.3 + Math.sin(b * 0.7) * 1.7) * Math.cos(b * 1.1 + Math.sin(a * 0.9) * 1.3), far = Math.max(Math.abs(x) - 15, Math.abs(z) - 19, 0), k = Math.min(1, far / 60);
+  return -0.02 + k * (1.5 + far * 0.05 + n(x * 0.03, z * 0.03) * (1.5 + far * 0.055) + n(x * 0.11, z * 0.11) * 0.9);
+}
+
 /** The place: court, banks, walls, and everything that lies or flies around on it. */
 export class World {
   scene: THREE.Scene; r: THREE.WebGLRenderer; sun: THREE.Vector3;
@@ -25,12 +31,12 @@ export class World {
 
   /** The land around: flat where people walk, then hills. */
   private land() {
-    const g = new THREE.PlaneGeometry(1, 1, 150, 150).rotateX(-Math.PI / 2), p = g.attributes.position, n = (x: number, y: number) => Math.sin(x * 1.3 + Math.sin(y * 0.7) * 1.7) * Math.cos(y * 1.1 + Math.sin(x * 0.9) * 1.3);
+    const g = new THREE.PlaneGeometry(1, 1, 150, 150).rotateX(-Math.PI / 2), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       // Fine near the court, coarse far away.
-      const q = (v: number) => Math.sign(v) * (Math.abs(v * 2) ** 1.7) * 330, x = q(p.getX(i)), z = q(p.getZ(i)), far = Math.max(Math.abs(x) - 15, Math.abs(z) - 19, 0), k = Math.min(1, far / 60);
+      const q = (v: number) => Math.sign(v) * (Math.abs(v * 2) ** 1.7) * 330, x = q(p.getX(i)), z = q(p.getZ(i));
       const inside = Math.max(Math.abs(x) - COURT.wide - 0.2, Math.abs(z) - COURT.half - 0.2) < 0;
-      p.setXYZ(i, x, inside ? -0.25 : -0.02 + k * (1.5 + far * 0.05 + n(x * 0.03, z * 0.03) * (1.5 + far * 0.055) + n(x * 0.11, z * 0.11) * 0.9), z);
+      p.setXYZ(i, x, inside ? -0.25 : landAt(x, z), z);
     }
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, snowy(new THREE.MeshStandardMaterial({ color: '#eef2fa', roughness: 0.95 }), { uSunDir: { value: this.sun } }, `float far=length(cameraPosition-vW), k1=smoothstep(60.,14.,far), k2=smoothstep(420.,60.,far); vec2 p=vW.xz;
