@@ -12,7 +12,12 @@ const fresh = (): Save => ({ learned: [], won: {}, lost: {}, power: null, heavie
 /** What the game remembers on this computer. Some pages forbid that: then it lasts until the page is closed. */
 export function load(): Save {
   const s = fresh();
-  try { const q = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Save>; return { ...s, ...q, set: { ...s.set, ...q.set } }; } catch { return s; }
+  try {
+    const q = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Save>;
+    // Before rivals were hard or easy, all of them were easy.
+    if (q.set && q.set.easy === undefined) for (const w of Object.values(q.won ?? {})) w.easy = true;
+    return { ...s, ...q, set: { ...s.set, ...q.set } };
+  } catch { return s; }
 }
 export function store(s: Save) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not allowed here */ } }
 /** Whether a win is worth remembering instead of the one there is: against hard rivals before easy ones, then with fewer points against you. */
