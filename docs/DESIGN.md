@@ -28,7 +28,7 @@ What makes it deep:
 
 - **Turns.** The further the ball goes round, the faster it leaves, but every turn gives your rival time. After three it crumbles. Nobody knows when you will let go, so waiting is also the bluff.
 - **The whoosh.** You hear the ball circle your head. Letting go exactly on the whoosh gives a clean, faster throw.
-- **The perfect catch.** Whoever presses in the very moment the ball arrives is not pushed, throws faster and fills a third of the special snowball. Whoever simply holds the button catches it as well, only not perfectly.
+- **The perfect catch.** Whoever presses in the very moment the ball arrives is not pushed, throws faster and fills two of the three dots of the special snowball instead of one. Whoever simply holds the button catches it as well, only not perfectly.
 - **Weight.** An ordinary catch pushes you back, further for a heavier ball. If your back is at the snowbank, you are buried and lose the rally. So you can lob someone deep and then hit them with something heavy.
 - **The slip catch.** Slide out of the way at the last moment and catch the ball behind your back as it passes. Hardest catch, fastest first turn. This is the move people will remember.
 
@@ -42,7 +42,7 @@ What makes it deep:
 2. A new ball is worth 1. Every catch adds 1, up to 9. It also grows, speeds up and gets heavier.
 3. Hit your rival: you score the ball's full value. Get it past them into the bank: half, rounded up. So a dodge is a way out, at a price.
 4. Nothing you do after letting go changes your throw, and running never does.
-5. Whoever lost the last rally serves, and may pack a heavier first ball (1 to 3). That is the comeback tool: no hidden help.
+5. Whoever lost the last rally serves, and may pack a heavier first ball (1 to 3). That is the comeback tool. Your athlete, the ball and the throws never change with the score. The rivals do react to it, as people do: behind they pull themselves together, in front they get careless (at eight points a tenth quicker or slower to see, a third fewer or more dropped balls). The harder the level, the less the score gets to them.
 6. First to 15 wins. The final is best of three sets to 11. Under four seconds between rallies.
 
 One exchange takes about three seconds, a rally 10 to 25: read the rival's body, get in line, catch, swing, let go, win back ground.
@@ -60,22 +60,27 @@ One exchange takes about three seconds, a rally 10 to 25: read the rival's body,
 | Throw | leaves 0.05 to 0.14 s after you let go, along the lane you saw in that moment |
 | Ball | 12 m/s, +4.2 % per point of value, +10 % for a perfect catch, +12 % for a clean release, +12 % for every turn, never above 28 m/s; radius 0.16 to 0.55 m |
 | One turn | 0.5 s for a light ball, 0.75 s for a heavy one |
-| Push back | 0.13 m per point of value, none on a perfect catch |
+| Push back | 0.13 m per point of value, 2.5 times that from an Avalanche Snowball, none on a perfect catch |
 | Elbow room | nobody swings a ball through the ice: beside the wall a heavy one takes you up to a metre towards the middle |
 
-**Controls:** WASD run, mouse aim left and right, left button catch / swing / let go, Q and E lean, Shift slide, Space jump, right button or F special snowball, Esc pause. The camera always faces the rival, and the marker only ever moves sideways along one line across their half, so there is neither a camera nor a depth to fight with.
+**Controls:** WASD run, mouse aim left and right, left button catch / swing / let go, Q and E lean, Shift slide, Space jump, right button or F special snowball, 1 to 4 or the wheel choose which one, Esc pause. The camera always faces the rival, and the marker only ever moves sideways along one line across their half, so there is neither a camera nor a depth to fight with.
 
 ## Special snowballs
 
-Three perfect catches earn one. You carry one kind into a match, the last one you won. Press the right button while the ball is in your mitts and it turns special. Each kind breaks one habit of the defender and all can be caught: **an ordinary catch lets the power out, a perfect one keeps it in the ball for you**.
+**When:** every catch fills a dot, a perfect one two. With three dots the right button works at any time, there is no wrong moment. With a ball in your mitts, or while you pack one, it turns special at once. Without one, your next ball will. The display beside you says which of these it is, in one line.
+
+**Which:** you carry every kind you own. Keys 1 to 4 or the wheel choose, also in the middle of a rally.
+
+**What for:** each kind breaks one habit of the defender, and all can be caught. A special is good for one throw: whoever catches it holds an ordinary ball. None of them aims for you. Two of them even ask for a second aim, while the ball waits.
 
 | | What it does | Habit it breaks | How to beat it | Look |
 |---|---|---|---|---|
-| **Echo Snowball** | The same throw comes again 0.6 s later. The echo counts half, and only if it hits you | "Catch and throw back at once" | Hold on to the first: the second melts into it | A pale double |
-| **Time Snowball** | Stops in the air for 0.7 s just after it has crossed the line, then flies on at double speed | Rhythm | The beat is always the same length, and it ticks twice | Hangs still, snow frozen around it |
-| **Crystal Snowball** | Clear ice that bounces off both banks and breaks at the third. Whoever it strikes loses the full value, also from behind, also the one who threw it | "Past me is over" | Its path is drawn faintly on the snow | Clear ice, dye bands inside |
+| **Avalanche Snowball** | Gains three points on its way (up to 9), gets 8 % faster with each, and shoves whoever catches it 2.5 times as far | "I just hold the button" | Step off the stripes before you catch it, or catch it perfectly | Rolls in its own snow and grows as you watch |
+| **Time Snowball** | Stops in the air for 0.7 s just after the line. Meanwhile the thrower may point somewhere else; then it flies on 1.6 times as fast | Rhythm, and running too early | Run up and pluck it: it always hangs where mitts can reach it, however it was thrown | Hangs still, crumbs frozen around it that count down |
+| **Echo Snowball** | The same throw comes again 1.1 seconds later, to wherever the thrower points by then. The full value if it hits, half if it gets past | "Catch and throw back at once" | Hold on to the first: the second melts into it and makes it heavier | A pale double |
+| **Crystal Snowball** | Clear ice, at least 25 m/s, however light it is. Past the receiver it bounces off the bank, straight to where they stood in that moment | "Past me is over" | Catch it in front, or keep moving once it is behind you | Clear ice, dye bands inside |
 
-Nothing may cover the ball, and every special is a snowball in name and behaviour.
+Nothing may cover the ball, and every special is a snowball in name and behaviour. Each is shown and tried in the warm-up before the first match that needs it, both ways: how to answer it and how to use it.
 
 ## Rivals, tournament, ending
 
@@ -83,22 +88,26 @@ Your grandmother Oda taught you this game. The first picture shows the snowbank 
 
 | | Style | What you learn | Dye | Special you win |
 |---|---|---|---|---|
-| Lesson: **Oda** | Patient | Catch, swing, let go | Beet pink | |
+| Lesson: **Oda** | Patient | Catch, swing, let go | Beet pink | Avalanche |
 | 1 **Bruno** | Winds up one or two turns, throws straight | Catching, placing a throw | Onion orange | |
 | 2 **Sanna** | Leans into everything, so everything bends | Reading a bend | Spruce green | Time |
 | 3 **Pim** | Small, slides and slips | Low balls, sliding catch | Lichen violet | Echo |
 | 4 **Magnus** | Stands deep, throws high, lets heavy balls do the work | Lobs, smashes, the stripes | Soot black | Crystal |
-| Final: **Oda** | Uses everything and waits for your favourite throw | | Beet pink | |
+| Final: **Oda** | Uses everything, all four specials too, and waits for your favourite throw | | Beet pink | |
 
-**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, aim and let go, swing, the five throws, a dodge, the perfect catch and a full rally, each with a real ball in the air. If nobody presses at the first catch, the world stands still until you do.
+**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, slide to a far one, aim and let go, swing, the five throws, a dodge, the perfect catch and a full rally, each with a real ball in the air. If nobody presses at the first catch, the world stands still until you do.
 
 **Ending.** The cup is yours, but the game ends where it began. Oda asks for one last ball, as big as you can make it, opens her arms and leaves the first hole anyone has ever seen in her own bank. She climbs out laughing and gives you the old mitts. Until that moment nobody can knock her over behind her house: whatever would hit her, she catches. Afterwards her hole stays there, next to yours.
 
 **After that:** a rally with Oda without points. You two against the count, a little faster every time you get past ten.
 
-There are no strength upgrades. Reach, throws and weight are the same for everybody. The rivals have slower legs than you, between 74 and 82 % of your speed, so that a ball well placed gets past them.
+There are no strength upgrades. Reach, throws and weight are the same for everybody. The rivals run as fast as you, give or take a few per cent. They slide for what is too far to run to, and so should you.
 
-**How rivals think:** they press the same buttons as you, see the ball with a delay, and make mistakes the way people do: more of them with a heavy ball, a fast one, or one they had to run for. Style is a set of preferences: throw, depth, number of turns, how close to the ice they aim, how often they slip. Oda counts your throws and leans towards your favourite. Every special snowball is shown and tried in a short warm-up before the match that needs it. If you lose, the result names the mistake that cost you most points. After two defeats in a row the game offers to run slower; it never does that without asking.
+**How rivals think:** they press the same buttons as you, see the ball with a delay, and make mistakes the way people do: hardly any with a light ball, more with a heavy one, a fast one, one they only just reach, or one they did not expect. Style is a set of preferences: throw, depth, number of turns, how often they go for the point, how often they slip.
+
+**They remember where you throw** (`src/ai/memory.ts`), from nothing but the balls you have already thrown. They try seven simple guesses: left, middle, right, the same again, the other side, wherever they are not, or straight at them. A guess that keeps being right makes them see the next ball sooner, and step to that side while they wait. Whoever always throws into the gap gets one on purpose: they stand beside the middle and are on their way before you let go. All of that can be seen, and it works the other way round too: a rival who is sure and wrong starts late. Bruno pays the least attention, Oda the most. With light balls they build the rally up with you; the heavier it gets, the more often they throw next to the ice, where you are not. If you lose, the result says how many of your throws they knew, or names the mistake that cost you most points.
+
+**Five levels:** Easy, Normal, Hard, Very hard, Near impossible. You choose one on the page of the cup, and five dots under every rival show the highest one you have beaten them on. The rules, the court, the ball and your athlete are the same on all of them. A level changes eyes, hands and head only: how soon a rival sees where the ball goes, how exact their hands are, how often a ball slips away, how often they go for the point, how many throws they think of before they take the one that is hardest to get, and how well they use a special. On Very hard everybody also has the Avalanche Snowball, on Near impossible everybody has all four, nobody drops anything, and it is meant to be exactly what it is called. After a clear win the game offers the level above, after a defeat the one below, and after two defeats on Easy a slower game. It never changes anything without asking.
 
 ## Look and sound
 
@@ -122,6 +131,16 @@ There are no strength upgrades. Reach, throws and weight are the same for everyb
   - An open mitt stays open. Timing no longer decides whether you catch, only how well.
   - Lane, circle, ring and stripes say where the ball goes, where to stand, when it is there and where not to be.
   - Heavy balls push about half as far, everything flies a little slower, and the rivals got slower legs and human mistakes.
+- **Then one throw won everything.** Now that the same person could aim, they beat the first three rivals 15:2, 15:0 and 15:2, by throwing next to the ice every single time, and said that this was no fun. They were right. Rivals with slow legs who fumble whatever they had to run for lose exactly those balls, and they counted what kind of throw you like, never where it goes. The computer players used for measuring had not shown it, because none of them played like that. So the first step was one that does: always next to a barrier, on the side where the rival is not. It won 100, 100 and 97 %, much like the person. Since then:
+  - The rivals got their legs back, slide for far balls, hardly drop light ones, remember where you throw and leave gaps on purpose.
+  - They go for the point themselves. A rally now has four or five catches in the middle instead of two or three, and every second one ends with a ball worth seven or more.
+  - Because you now have to reach the far ones too, the lesson teaches the slide, and the dashed circle comes when it is almost too late to run.
+  - Sixteen ways to play that never change were tried against all five rivals. None of them did better than mixing against everybody, and most were far worse. One was left standing: spinning every ball three times won 70 % against Bruno, where mixing won 59 to 65. It was written down here as his weakness. That was a mistake, as the next round showed.
+- **Then the ball with the most spin won everything, and the special snowballs nothing.** The same person beat the harder rivals as well, three turns on every ball, and said that nobody could tell when the special snowballs work and that they were no use anyway. Measured, all of it was true: with sharper test players three turns won 77 to 93 % against Bruno, a match saw less than one special, and it often did worse than a plain throw. Since then:
+  - A ball that takes long to come round gives the other side time as well. Rivals who watch it circle calm down, read it sooner and drop less, and they get used to your number of turns, as people do. They also wind up themselves.
+  - Every catch fills the charge, not only perfect ones, and the right button works whenever it is full. The special you get is stronger, lasts one throw instead of wandering back and forth, and you may choose which one while you play. There are four now, and the first is yours from the start.
+  - Three levels were one too few and all of them too kind. Now there are five, and the names mean what they say.
+- **Near impossible was not.** A test player with quicker eyes than nearly anybody, who never drops a ball, was sent against it with forty tricks, each repeated all match long: five kinds of throw at four places, with one turn or three. Mixing got it nowhere, but one trick won up to 96 %: throwing high. A Time Snowball lobbed that way hung more than four metres up, where nobody could reach it and the rivals just ran underneath. It now hangs within reach however it is thrown, which is also what the circle on the snow promises. The same search found that they took a growing ball for as big as it had been when it left, and that they only ran sideways for a high one that came down behind them. On the lower levels it found that Pim could be beaten by throwing straight at him, so now they remember that as well. The last hole was the Echo Snowball: thrown to one corner, and its echo sent to the other at the last moment, it still won four matches out of five with nothing else. The rivals were diving, and in one dive out of six exactly the wrong way, because the steering that brakes a run also turned the dive round. Now they dive at the ball, the echo leaves 0.1 s later, and with nothing but echoes the same player wins less than one match in a hundred.
 - **The court became narrower and the ball grows more gently** than first written down (11 m, 14 m/s, 6 %). When two computer players played each other for the first time, half of all points came from throws into a corner that nobody could have reached: the court's fault, not the players'. Now it is 9.5 m, 12 m/s and 4.2 %.
 - **The hole in the bank** first had straight arms and looked like a cross. It is a star now.
 - **Our own ball instead of a physics engine:** bending, skimming and swinging follow the rules of the sport. The path between two steps is always checked, so nothing fast flies through anyone. A test does that at 40 m/s.
@@ -131,19 +150,23 @@ There are no strength upgrades. Reach, throws and weight are the same for everyb
 - **The points covered the best moment.** “+5” stood in the middle of the picture, exactly where somebody was flying into the snowbank. It is splashed on the free side of that bank now, like the dye, and beside you when the camera turns round to show you in your own.
 - **Lanterns are numbers in a list, not lights of the scene.** That way day, dawn and night share one set of shaders. Together with some smaller changes this shortened the first start in Firefox from 14.6 to 8.5 seconds.
 
-**Balance, measured** with two test players, 1,000 matches to 15 each, always carrying the special snowball you would have by then. The middling one sees everything 0.28 s late, misses the moment by about 0.06 s and lets one ball in eleven slip; the beginner sees 0.36 s late, runs a little slower, lets one in six slip, only throws straight and aims at the rival as often as past them:
+**Balance, measured** with test players that stand for people, 200 matches for every number, carrying the special snowballs you would have by then. The beginner sees everything 0.36 s late, seldom slides and lets one ball in sixteen slip. The good one sees 0.28 s late and hardly drops anything. The sharp one sees 0.22 s late, slides for every second far ball and seldom errs: the best that can be expected of a person. All three keep the button down early and mix their throws. The last one is as good as anybody could be: it sees 0.18 s late, never lets a ball slip, and three of its four catches are perfect. They win:
 
-| Rival | Middling player wins | Beginner wins | A match lasts |
-|---|---|---|---|
-| Bruno | 94 % | 72 % | 58 s of play |
-| Sanna | 83 % | 50 % | 63 s |
-| Pim | 83 % | 50 % | 62 s |
-| Magnus | 79 % | 50 % | 60 s |
-| Oda, one set | 62 % | 26 % | 65 s |
+| Rival | Easy: beginner | Easy: good | Normal: good | Normal: sharp | Hard: sharp | Very hard: sharp | Near impossible: the last one |
+|---|---|---|---|---|---|---|---|
+| Bruno | 76 % | 93 % | 52 % | 90 % | 52 % | 18 % | 0 % |
+| Sanna | 86 % | 98 % | 69 % | 90 % | 47 % | 4 % | 0 % |
+| Pim | 57 % | 90 % | 53 % | 80 % | 43 % | 6 % | 0 % |
+| Magnus | 67 % | 89 % | 42 % | 81 % | 38 % | 4 % | 0 % |
+| Oda, one set | 51 % | 78 % | 40 % | 67 % | 28 % | 2 % | 0 % |
 
-Under the old rules a test player of about the same skill won 64, 50, 42, 29 and 18 %. A rally has two or three catches in the middle and more than six every tenth time; the longest had 22.
+The sharp one won nothing at all on Near impossible either, and scored not even one point in most matches.
 
-Nobody has to stop at a rival: after two defeats in a row the game offers to run slower. Whoever has won the cup can also run it at 115 %.
+**Is there one trick that always works?** Two were found by a person, so both are measured every time. On Hard, spinning every ball three times wins 52, 36, 40, 30 and 20 % against the five of them, and doing that always next to the ice 31, 21, 21, 19 and 8 %: never more than mixing. Then forty single tricks, 30 matches each: the best one wins 53 % against Bruno and 47 % against Sanna and Magnus, the average of all forty between 12 and 32 %. Only Pim has a real weak spot, straight at him, and the page of the cup says so. On Near impossible all forty were played by the last one as well: 0 %, but for two single matches.
+
+**Is a special worth it?** The same sharp person on Hard with none at all, and then with one kind only: 44 % against Bruno without, 52 with Avalanche, 63 with Time, 51 with Echo, 58 with Crystal; against Oda 17 % without, then 27, 32, 26 and 20. A plain throw ends the rally about one time in ten, a special between one in five and two in five. You get four or five of them in a match.
+
+A match lasts 60 to 80 s of play, a set against Oda 50 s. `node tools/people.ts` prints the numbers again. Nobody has to stop at a rival: the level can be changed before every match, and there is a slower game. Whoever has won the cup can also run it at 115 %.
 
 ## What the research changed
 
@@ -195,8 +218,8 @@ Scores, 1 to 5:
 
 **D. Rules.** 1 1v1. 2 First to 15. 3 Points. 4 Timing and reach; each adds value. 5 The loser serves, with a heavier ball if they dare. 6 One ball, always moving. 7 Weight, less time to read, and the push back. 8 One ball, two people, two colours. 9 Every catch raises the stakes. 10 One heavy ball can decide everything, in silence.
 
-**E. Powers.** 1 Earned in play, won from rivals. 2 Little: rhythm, not strength. 3 All can be caught. 4 Yes, and stolen. 5 Echoes merge, crystals use the walls. 6 A double, clear ice, a frozen stop. 7 One per three perfect catches.
+**E. Powers.** 1 Earned in play, won from rivals. 2 A decision more: when, which one, and where to while it waits. 3 All can be caught. 4 Yes. 5 Echoes merge, avalanches bury, crystals use the bank. 6 A ball that grows, a frozen stop, a double, clear ice. 7 One for three catches, sooner with perfect ones.
 
-**F. Progression.** 1 Yes, techniques only. 2 It changes what the rival must watch. 3 Yes, three. 4 Your special and your dye. 5 Yes, five matches. 6 Same reach, throws and weight for all. 7 Styles, clean wins, match pictures. 8 One new idea per match.
+**F. Progression.** 1 Yes, techniques only. 2 It changes what the rival must watch. 3 Yes, four. 4 Which special you use when, and your dye. 5 Yes, five matches. 6 Same reach, throws and weight for all. 7 Styles, clean wins, match pictures. 8 One new idea per match.
 
 **G. Art.** 1 Two colours on white. 2 Low sun, blue shade, marks that stay. 3 Plain wool, big mitts, hand-made poses. 4 Light and surroundings. 5 Weight, a short freeze, the hole. 6 Circling ball, deep thump, cowbells. 7 Models and light from Blender, few effects, done well.

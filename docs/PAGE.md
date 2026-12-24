@@ -34,18 +34,34 @@ Your grandmother has thrown you into her bank every winter since you could walk.
 | **Mouse** | aim, left and right |
 | **Left button** | hold to catch, keep holding to swing, let go to throw |
 | **Q** and **E** | lean: your throw bends to that side |
-| **Shift** | slide: a long reach, a low throw |
+| **Shift** | slide: gets you to the far ones, and makes a low throw |
 | **Space** | jump: a high throw, or a slam on the way down |
-| **Right button** or **F** | special snowball, once you have won one |
+| **Right button** or **F** | special snowball, at any time when its three dots are full |
+| **1 2 3 4** or **wheel** | choose which special comes next |
 | **Esc** | pause, settings, all keys |
 
 - Your ball flies along the blue lane you see on the snow. For theirs, stand in the circle with the button down; the ring closes when it arrives.
 - Hit your rival: the ball's full value. Past them: half. First to 15.
 - Too heavy? Step aside and let it pass. It costs half.
 - A heavy ball shoves you back. Catch it on striped snow, and you end in the bank. Press just as the ring closes, and it does not move you at all: a perfect catch.
-- Three perfect catches fill your special snowball: one that stops in the air, one that comes twice, one made of ice.
+- The rivals remember where you throw. Do the same thing three times, and they stand there already. Behind on points they pull themselves together, in front they get careless.
 
-The game teaches all of this while you play. If it is too fast, there is a slower speed in the settings.
+### Special snowballs
+
+Every catch fills a dot, a perfect one two. With three dots press the right button whenever you like: the ball in your mitts turns special at once, and without one, your next ball does.
+
+- **Avalanche Snowball:** gains three points on its way and shoves whoever catches it right back.
+- **Time Snowball:** stops over the line and ticks twice. Aim somewhere else meanwhile, and it flies on much faster.
+- **Echo Snowball:** the same throw comes again 1.1 seconds later, to where you point by then.
+- **Crystal Snowball:** very fast, and if it gets past, it comes back from behind.
+
+You start with the first and win the others. Your rivals have them too.
+
+### Five levels
+
+Easy, Normal, Hard, Very hard, Near impossible. The rules stay the same on all of them; what changes is how well your rivals see, catch and think. Five dots show how far you have got with everyone. And Near impossible means it: in simulated matches a test player that never drops a ball and has quicker eyes than nearly anybody did not win one.
+
+The game teaches all of this while you play.
 
 ### What is in it
 
