@@ -36,13 +36,13 @@ export function play(m: Match, seconds: number, p0: Plan = {}, p1: Plan = {}, ea
 export function incoming(o: { to?: Side; value?: number; kind?: Kind; aim?: number; z?: number; speed?: number; from?: number; y?: number; run?: number } = {}): { m: Match; b: Ball; arrives: number } {
   const to = o.to ?? 0, by = other(to), m = new Match({ first: by });
   const s = to === 0 ? 1 : -1, z = o.z ?? 6, value = o.value ?? 3;
-  m.a[to].z = z * s; m.a[by].z = -7 * s; m.a[by].x = 4.5;
+  m.a[to].z = z * s; m.a[by].z = -7 * s; m.a[by].x = 4;
   const b = newBall(by, value);
   b.x = o.from ?? o.aim ?? 0; b.y = o.y ?? 1.05; b.z = -5 * s; b.state = 'fly'; b.bands = Array(value).fill(by);
   launch(b, o.kind ?? 'drive', o.aim ?? 0, z * s, o.speed ?? speedOf(value), o.run ?? 0);
   m.balls = [b]; m.phase = 'rally';
   // When it arrives is measured on a copy that nobody disturbs.
-  const c = new Match({ first: by }); c.a[to].z = z * s; c.a[by].z = -7 * s; c.a[by].x = 4.5; c.balls = [{ ...b, bands: [...b.bands] }]; c.phase = 'rally';
+  const c = new Match({ first: by }); c.a[to].z = z * s; c.a[by].z = -7 * s; c.a[by].x = 4; c.balls = [{ ...b, bands: [...b.bands] }]; c.phase = 'rally';
   let arrives = -1;
   play(c, 2.5, {}, {}, (t) => { if (arrives < 0 && c.balls[0] && c.balls[0].since >= 0) arrives = t; });
   return { m, b, arrives };

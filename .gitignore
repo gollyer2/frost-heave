@@ -6,3 +6,4 @@ shots/
 blender/work/
 *.blend1
 *.log
+__pycache__/

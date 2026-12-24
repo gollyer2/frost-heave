@@ -68,7 +68,7 @@ export function launch(b: Ball, kind: Kind, ax: number, az: number, speed: numbe
     const far = Math.max(L, 7), T = far / (v * 0.95), nx = uz * f, nz = -ux * f; // n points along +x
     const out = Math.sign(run) || 1, midX = b.x + ux * far * 0.5;
     const room = COURT.wide - r - 0.15 - midX * out;
-    const bulge = clamp(Math.min(0.9 + 0.35 * Math.abs(run), room), 0, 2.6) * out, side = (4 * bulge) / T;
+    const bulge = clamp(Math.min(0.75 + 0.26 * Math.abs(run), room), 0, 1.9) * out, side = (4 * bulge) / T;
     b.vx = ux * v * 0.95 + nx * side; b.vz = uz * v * 0.95 + nz * side;
     b.bendX = (-2 * side * nx) / T; b.bendZ = (-2 * side * nz) / T;
   }

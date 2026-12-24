@@ -4,7 +4,7 @@ export const DT = 1 / 120;
 
 export const COURT = {
   half: 10, // from the line to the bank
-  wide: 5.5, // from the middle to the ice
+  wide: 4.75, // from the middle to the ice
   line: 0.5, // nobody gets closer to the line than this
 };
 
@@ -23,9 +23,9 @@ export const CATCH = {
   early: 0.13, // the mitts stay open this long after a press
   late: 0.07, // and a press this long after the ball arrives still counts
   slip: 0.12, // the same while sliding: the ball may already be behind you
-  perfect: 0.045,
-  reach: 1.3, // to the side
-  slideReach: 1.8, // stretched out in a slide
+  perfect: 0.035,
+  reach: 1.15, // from the body to the skin of the ball, so a big ball is easier to get hold of
+  slideReach: 1.65, // stretched out in a slide
   behind: 1.15, // an arm's length behind the back
   locked: 0.42,
   low: 0.2, // standing, the ball must have this much air under it
@@ -33,7 +33,10 @@ export const CATCH = {
   slideHigh: 1.2,
 };
 
-export const BODY = { r: 0.26, tall: 1.75, low: 0.75 };
+export const BODY = {
+  r: 0.26, tall: 1.75, low: 0.75,
+  arms: 0.8, // as wide as this for a ball you reached for and missed
+};
 
 export const PUSH = { per: 0.25, base: 0.1, more: 0.03, bury: 0.12 };
 
@@ -44,7 +47,7 @@ export const SWING = {
 };
 
 export const THROW = {
-  speed: 14, per: 1.06, top: 33,
+  speed: 13.5, per: 1.045, top: 30,
   perfect: 1.1, clean: 1.12, turn: 0.1,
   curveFrom: 2.2, // running sideways faster than this bends the ball
 };

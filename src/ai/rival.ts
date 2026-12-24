@@ -1,0 +1,217 @@
+import { inAir, isSliding, noInput, type Input } from '../sim/athlete.ts';
+import type { Ball, Kind } from '../sim/ball.ts';
+import { ahead, clamp, other, right, type Side } from '../sim/court.ts';
+import { forecast, type Spot } from '../sim/forecast.ts';
+import type { Match } from '../sim/match.ts';
+import { Rng } from '../sim/rng.ts';
+import { seen, turnOf } from '../sim/swing.ts';
+import { BODY, CATCH, COURT, JUMP, PACK, PUSH, RUN, SLIDE, radius } from '../sim/tune.ts';
+import type { Style } from './styles.ts';
+
+const EDGE = COURT.wide - 0.4;
+
+type Stance = 'stand' | 'slide' | 'air';
+
+/** How the next ball will be taken: where to be, when, and how. */
+interface Plan { at: number; x: number; z: number; ballX: number; stance: Stance; off: number; slip: boolean }
+
+/** What to do with the ball in the mitts. */
+interface Throw { kind: Kind; turn: number; ax: number; az: number; go: number; run: number }
+
+/**
+ * A computer player. It presses the same buttons as a person, reads a throw with a delay and misses the
+ * moment by a human amount. It never looks at anything a person could not see.
+ */
+export class Rival {
+  readonly side: Side;
+  style: Style;
+  private rng: Rng;
+  private readAt = -1;
+  private ball: Ball | null = null;
+  private plan: Plan | null = null;
+  private toss: Throw | null = null;
+  private lost = false; // no way to reach this one
+  private hope = 0; // and how far off the hands are if it comes close after all
+  private down = false;
+  private packFor = 0;
+  private wait = 0;
+  private drift = 0; private driftT = 0;
+  /** What the other one likes to throw, counted. */
+  habits: Record<Kind, number> = { drive: 0, curve: 0, skim: 0, lob: 0, smash: 0 };
+
+  constructor(side: Side, style: Style, seed = 1) { this.side = side; this.style = style; this.rng = new Rng(seed); }
+
+  input(m: Match): Input {
+    const s = this.side, a = m.a[s], i = noInput(s), st = this.style, f = ahead(s);
+    for (const e of m.events) {
+      if (e.t === 'throw' && e.side !== s) {
+        const total = Object.values(this.habits).reduce((q, v) => q + v, 0);
+        const known = total > 4 ? this.habits[e.kind] / total : 0.2;
+        this.habits[e.kind]++;
+        // Whoever counts your throws sees the usual one sooner.
+        this.readAt = m.t + st.see * this.rng.between(0.85, 1.2) * (1 - st.wit * 0.55 * clamp((known - 0.3) / 0.5, 0, 1));
+        this.ball = m.balls.find((b) => b.by !== s && b.state === 'fly') ?? null; this.plan = null; this.lost = false;
+      } else if (e.t === 'point' || e.t === 'serve') { this.ball = null; this.plan = null; this.toss = null; this.wait = 0; }
+      else if (e.t === 'catch' && e.side === s) { this.toss = null; this.plan = null; }
+    }
+    if (a.hands === 'down' || m.phase === 'over') return this.done(i, false);
+
+    if (a.hands === 'pack') {
+      if (!this.packFor) { const n = +this.rng.pick({ 1: st.pack[0], 2: st.pack[1], 3: st.pack[2] }); this.packFor = (n - 1) * PACK.layer + 0.15 + this.rng.next() * 0.15; }
+      return this.done(i, a.handsT < this.packFor);
+    }
+    this.packFor = 0;
+    if (a.hands === 'hold') return this.swing(m, i);
+    this.toss = null;
+
+    if (m.phase === 'serve' && m.server === s) {
+      // Walks to the place it likes, breathes, and starts.
+      if (!this.wait) this.wait = m.t + this.rng.between(0.7, 1.4);
+      this.runTo(i, a, this.drift, -f * st.depth);
+      return this.done(i, m.t > this.wait && Math.abs(-a.z * f - st.depth) < 1.5);
+    }
+    if (this.ball && this.ball.state !== 'gone' && this.ball.by !== s && m.phase === 'rally') {
+      if (m.t >= this.readAt) return this.take(m, i);
+      this.home(m, i); // still reading, already on the way back to the middle
+      return this.done(i, false);
+    }
+    // The ball is over there: back to the middle, never quite still.
+    this.home(m, i);
+    return this.done(i, false);
+  }
+
+  private home(m: Match, i: Input) {
+    const s = this.side, a = m.a[s];
+    if (m.t > this.driftT) { this.driftT = m.t + this.rng.between(0.4, 1.1); this.drift = this.rng.bell(0.5) + clamp(m.a[other(s)].x * 0.2, -0.8, 0.8); }
+    this.runTo(i, a, this.drift, -ahead(s) * this.style.depth);
+  }
+
+  private done(i: Input, down: boolean): Input {
+    i.down = down; i.press = down && !this.down; i.release = !down && this.down; this.down = down;
+    return i;
+  }
+
+  private runTo(i: Input, a: Match['a'][0], x: number, z: number, near = 0.08) {
+    const dx = x - a.x - a.vx * 0.05, dz = z - a.z - a.vz * 0.05, d = Math.hypot(dx, dz);
+    if (d > near) { const k = Math.min(1, d / 0.5); i.mx = (dx / d) * k; i.mz = (dz / d) * k; }
+  }
+
+  // ---- taking a ball
+
+  private take(m: Match, i: Input): Input {
+    const a = m.a[this.side], b = this.ball!, f = ahead(this.side);
+    if (!this.plan && !this.lost) { this.plan = this.think(m, b); this.lost = !this.plan; this.hope = this.rng.bell(this.style.hand * 1.2); }
+    const p = this.plan;
+    if (!p) {
+      // Out of reach by the book. Dive for it anyway.
+      this.runTo(i, a, clamp(b.x, -EDGE, EDGE), a.z);
+      const { front, side } = seen(a, b), eta = b.since >= 0 ? -b.since : (front - BODY.r - radius(b.value)) / Math.max(1, Math.abs(b.vz));
+      if (Math.abs(side) > 1.4 && eta < 0.4) i.slide = true;
+      const near = Math.abs(side + (b.vx - a.vx) * right(this.side) * Math.max(eta, 0)) < CATCH.slideReach + radius(b.value);
+      return this.done(i, near && eta <= -this.hope);
+    }
+    const left = p.at - m.t, dx = p.x - a.x;
+
+    if (p.stance === 'slide') {
+      const need = Math.abs(dx) / 10;
+      if (!isSliding(a) && !inAir(a) && a.slideWait <= 0 && left < clamp(need + 0.06, 0.12, SLIDE.time)) { i.slide = true; i.mx = Math.sign(dx) || 1; }
+      else if (!isSliding(a)) this.runTo(i, a, p.x - Math.sign(dx) * Math.min(Math.abs(dx), 1.6), p.z);
+    } else if (p.stance === 'air') {
+      if (left > 0.32) this.runTo(i, a, p.x, p.z); else if (!inAir(a) && left > 0) i.jump = true;
+    } else if (p.slip) {
+      this.runTo(i, a, p.x, p.z);
+      if (left < 0.085 && a.slideWait <= 0 && !isSliding(a)) { i.slide = true; i.mx = a.x > 2 ? -1 : a.x < -2 ? 1 : this.rng.chance(0.5) ? 1 : -1; i.mz = 0; }
+    } else this.runTo(i, a, p.x, p.z);
+
+    // The hands go by what the eyes see: how long until it is there.
+    const { front } = seen(a, b), gate = BODY.r + radius(b.value), v = Math.max(1, -(b.vz - a.vz) * f);
+    const eta = b.since >= 0 ? -b.since : (front - gate) / v;
+    const when = b.kind === 'lob' || (b.kind === 'smash') ? left : eta;
+    if (this.down) return this.done(i, a.hands === 'reach' ? this.keep() : false);
+    return this.done(i, when <= -p.off);
+  }
+
+  private keep() { return true; }
+
+  /** Looks along the way of the ball for the best place to take it. */
+  private think(m: Match, b: Ball): Plan | null {
+    const a = m.a[this.side], f = ahead(this.side), st = this.style, r = radius(b.value), gate = BODY.r + r, way: Spot[] = forecast(b);
+    let best: Plan | null = null, least = 1e9;
+    const heavy = PUSH.per * b.value;
+    for (let k = 4; k < way.length; k += 2) {
+      const q = way[k], z = q.z - f * gate; // the ball in front of the chest
+      const mine = -z * f; // metres from the line
+      if (mine < COURT.line || mine > COURT.half - 0.4) continue;
+      for (const stance of ['stand', 'slide', 'air'] as Stance[]) {
+        const up = stance === 'air' ? 1.0 : 0;
+        const ok = stance === 'slide' ? q.y <= CATCH.slideHigh - 0.05 : q.y - r >= (stance === 'air' ? up : CATCH.low + 0.03) && q.y <= up + CATCH.high - 0.1;
+        if (!ok) continue;
+        if (stance === 'air' && (q.t < 0.34 || inAir(a))) continue;
+        if (stance === 'slide' && (a.slideWait > q.t - 0.15)) continue;
+        // Close enough is enough: the arms do the rest.
+        const arm = b.kind === 'curve' ? (stance === 'slide' ? 0.9 : 0.35) : stance === 'slide' ? 1.45 : 0.9, dx = clamp(q.x - a.x, -99, 99), step = Math.sign(dx) * Math.max(0, Math.abs(dx) - arm), x = clamp(a.x + step, -EDGE, EDGE);
+        const dz = z - a.z, t = Math.max(q.t - (stance === 'slide' ? 0.03 : 0.08), 0.01);
+        // A slide is quicker than running but goes straight.
+        const slid = Math.min(t, SLIDE.time), far = stance === 'slide' ? 11.8 * slid * (1 - 0.55 * slid) + Math.max(0, t - SLIDE.time) * RUN.side : t * RUN.side;
+        if (Math.hypot(step / far, dz / (t * (stance === 'slide' ? 2 : RUN.back))) > 1) continue;
+        const wall = Math.max(0, heavy + 0.5 - (COURT.half - 0.35 - mine));
+        const cost = Math.abs(dz) * 0.35 + Math.abs(step) * 0.2 + (stance === 'stand' ? 0 : stance === 'slide' ? 1.1 : 1.3) + wall * 1.5 + (b.kind === 'lob' && mine > 8 ? 0.6 : 0) + q.t * 0.4;
+        if (cost < least) { least = cost; best = { at: m.t + q.t, x, z, ballX: q.x, stance, off: 0, slip: false }; }
+      }
+    }
+    if (!best) return null;
+    // The moment that counts is the first one in reach from there, not the most comfortable one.
+    const stance = best.stance, tall = stance === 'air' ? 1.0 : 0;
+    const first = way.find((q) => (q.z - best!.z) * f <= gate && Math.abs(q.x - best!.x) <= r + (stance === 'slide' ? CATCH.slideReach : CATCH.reach)
+      && (stance === 'slide' ? q.y <= CATCH.slideHigh : q.y - r >= (tall ? tall + 0.05 : CATCH.low) && q.y <= tall + CATCH.high));
+    if (first) best.at = m.t + first.t;
+    const fast = Math.hypot(b.vx, b.vz);
+    best.off = this.rng.bell(st.hand * (1 + Math.max(0, fast - 15) * 0.025)) - 0.004;
+    if (best.stance === 'stand' && (b.kind === 'drive' || b.kind === 'curve') && a.slideWait <= 0 && this.rng.chance(st.slip * (heavy > 1 ? 1.4 : 0.7))) {
+      best.slip = true; best.x = clamp(best.ballX, -4, 4); best.off = 0.06 + this.rng.bell(st.hand * 0.5);
+    }
+    return best;
+  }
+
+  // ---- giving it back
+
+  private swing(m: Match, i: Input): Input {
+    const a = m.a[this.side], w = a.swing!, b = m.held(this.side)!, st = this.style;
+    if (!this.toss) this.toss = this.choose(m, b);
+    const q = this.toss, T = turnOf(w, b.value), full = Math.PI * 2;
+    i.ax = q.ax; i.az = q.az;
+    const left = (a.push > 0 ? a.pushAll - a.pushT : 0) + ((full - w.angle) / full) * T + Math.max(0, q.turn - 1 - w.passes) * T;
+    if (q.kind === 'curve') { if (left < 0.45) i.mx = q.run; else this.runTo(i, a, clamp(-q.run * 1.5, -4, 4), -ahead(this.side) * st.depth); }
+    else if (q.kind === 'skim') { if (left < 0.2) { i.slide = true; i.mx = q.run; } else this.runTo(i, a, clamp(-q.run, -4, 4), -ahead(this.side) * st.depth); }
+    else if (q.kind === 'lob') { if (left < 0.22) i.jump = true; else this.runTo(i, a, 0, -ahead(this.side) * st.depth); }
+    else if (q.kind === 'smash') { if (left < JUMP.time * 0.72) i.jump = true; else this.runTo(i, a, 0, -ahead(this.side) * st.depth); }
+    else if (Math.abs(a.vx) > 1.5 || left > 0.25) this.runTo(i, a, clamp(a.x * 0.7, -3, 3), -ahead(this.side) * st.depth, 0.5);
+    if (w.serve) return this.done(i, false);
+    // Below zero means a moment after the whoosh.
+    return this.done(i, w.passes >= q.turn ? w.sincePass < -q.go : left > q.go);
+  }
+
+  private choose(m: Match, b: Ball): Throw {
+    const st = this.style, you = m.a[other(this.side)], me = m.a[this.side], f = ahead(this.side), rng = this.rng;
+    const deep = -you.z * ahead(other(this.side)), w = { ...st.body };
+    if (rng.chance(st.wit)) {
+      if (deep < 4) { w.lob *= 2.6; w.smash *= 0.7; }
+      if (deep > 7) { w.drive *= 1.4; w.smash *= 1.4; w.lob *= 0.5; }
+      if (you.slideWait > 0.2) w.skim *= 2.2;
+      if (Math.abs(you.vx) > 3) w.curve *= 1.5;
+      if (b.value >= 6 && deep > 6.5) w.drive *= 1.8; // bury
+    }
+    if (me.slideWait > 0.6) w.skim *= 0.2;
+    const kind = rng.pick(w);
+    let turn = +rng.pick({ 1: st.turns[0], 2: st.turns[1], 3: st.turns[2] });
+    if (b.value >= 7 && turn > 1 && rng.chance(0.5)) turn--;
+    if (kind === 'smash' && turn === 1 && !(me.swing?.angle ?? 0)) turn = rng.chance(0.6) ? 1 : 2;
+    const body = rng.chance(st.atBody), away = you.x > 0 ? -1 : 1, lead = you.vx * 0.35;
+    const ax = clamp(body ? you.x + lead + rng.bell(0.35) : away * rng.between(0.4, 0.88) * COURT.wide + rng.bell(0.3), -EDGE, EDGE);
+    const az = kind === 'lob' ? f * rng.between(6.8, 9.3) : kind === 'smash' ? f * clamp(deep - rng.between(0.8, 2.4), 1.8, 8.6) : f * clamp(deep, 3, 9);
+    // Clean throws need the moment of the whoosh, the rest just lets go somewhere in the turn.
+    const go = rng.chance(0.35 + st.wit * 0.4) ? rng.bell(st.letGo) : rng.between(0.1, 0.35);
+    const run = Math.abs(me.x) > 2.6 ? -Math.sign(me.x) : rng.chance(0.5) ? 1 : -1;
+    return { kind, turn, ax, az, go, run: run * right(this.side) * right(this.side) };
+  }
+}

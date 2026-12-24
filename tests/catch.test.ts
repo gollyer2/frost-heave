@@ -42,8 +42,8 @@ test('a press 0.05 s late is still a catch, 0.1 s late is a hit', () => {
   assert.equal(find(log, 'point')?.why, 'hit');
 });
 
-test('within 0.045 s either way the catch is perfect', () => {
-  for (const [off, perfect] of [[-0.08, false], [-0.03, true], [0, true], [0.03, true], [0.06, false]] as const) {
+test('within 0.035 s either way the catch is perfect', () => {
+  for (const [off, perfect] of [[-0.08, false], [-0.055, false], [-0.025, true], [0, true], [0.025, true], [0.055, false]] as const) {
     const { m, arrives } = incoming();
     const c = find(play(m, arrives + 0.2, { hold: [[arrives + off, 9]] }), 'catch');
     assert.ok(c, `not caught at ${off}`);
@@ -111,7 +111,7 @@ test('a jump clears a skimmer, which then ends in the bank for half the value', 
 });
 
 test('beyond arm\'s reach there is no catch and the ball goes past', () => {
-  const { m, b } = incoming({ aim: CATCH.reach + 0.35 });
+  const { m, b } = incoming({ aim: CATCH.reach + 0.6 });
   void b;
   const log = play(m, 1.6, { hold: [[0.6, 9]] });
   assert.equal(find(log, 'catch'), undefined);
@@ -146,4 +146,13 @@ test('clicking wildly catches less than half of the balls', () => {
     caught += Math.min(1, count(play(incoming().m, 1.2, { hold }), 'catch'));
   }
   assert.ok(caught < 20, `${caught} of 40`);
+});
+
+test('who reaches for a ball and misses the moment is taken along by it, who keeps the hands down is not', () => {
+  for (const aim of [0.85, -0.85]) {
+    const a = incoming({ aim, value: 3 }), dodge = find(play(a.m, 1.6), 'point')!;
+    assert.equal(dodge.why, 'past'); assert.equal(dodge.points, 2);
+    const b = incoming({ aim, value: 3 }), miss = find(play(b.m, 1.6, { hold: [[b.arrives - 0.2, b.arrives - 0.1]] }), 'point')!;
+    assert.equal(miss.why, 'hit'); assert.equal(miss.points, 3);
+  }
 });

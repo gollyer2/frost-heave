@@ -5,9 +5,9 @@ Anything not fixed here is the maker's choice.
 
 ## 1. Space
 
-- Metres, seconds. In the game Y is up. The court lies at `x -5.5 .. 5.5`, `z -10 .. 10`, the line across the
+- Metres, seconds. In the game Y is up. The court lies at `x -4.75 .. 4.75`, `z -10 .. 10`, the line across the
   middle at `z = 0`. You play at `z > 0` and look towards `-z`; the rival plays at `z < 0`.
-- Side walls of ice at `x = ±5.5`, 1.6 m high. Snowbanks at `z = ±10`, 3 m high, drawn by the game itself.
+- Side walls of ice at `x = ±4.75`, 1.6 m high. Snowbanks at `z = ±10`, 3 m high, drawn by the game itself.
 - Blender: Z up, figures face `-Y`, feet at the origin. In the GLB that is `+Z`. Their left is `+X` in both.
 - The low sun comes from the front left of your view, about 14 degrees high: long blue shadows across the court.
 

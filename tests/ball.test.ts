@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fly, launch, newBall, type Ball, type BallEvent, type Kind } from '../src/sim/ball.ts';
-import { COURT, DT, radius, speedOf, turnTime } from '../src/sim/tune.ts';
+import { COURT, DT, THROW, radius, speedOf, turnTime } from '../src/sim/tune.ts';
 
 const thrown = (kind: Kind, value: number, ax: number, az: number, o: { x?: number; y?: number; z?: number; speed?: number; run?: number } = {}): Ball => {
   const b = newBall(0, value);
@@ -19,7 +19,7 @@ const at = (p: { x: number; y: number; z: number }[], z: number) => p.reduce((m,
 
 test('a ball grows, speeds up and takes longer to swing with its value, up to nine', () => {
   assert.equal(radius(1), 0.16); assert.ok(Math.abs(radius(9) - 0.55) < 1e-9); assert.equal(radius(12), radius(9));
-  assert.equal(speedOf(1), 14); assert.ok(speedOf(9) > 22 && speedOf(9) < 23);
+  assert.equal(speedOf(1), THROW.speed); assert.ok(speedOf(9) > speedOf(1) * 1.35 && speedOf(9) < 21);
   assert.equal(turnTime(1), 0.5); assert.equal(turnTime(9), 0.75);
 });
 
@@ -41,7 +41,7 @@ test('a curve bends out to the side you run to and comes back to the aimed point
 });
 
 test('a curve thrown beside the ice does not touch it', () => {
-  const b = thrown('curve', 5, 4.2, -6, { x: 4.4, run: 3.9 });
+  const b = thrown('curve', 5, 3.6, -6, { x: 3.8, run: 3.9 });
   path(b);
   assert.equal(b.walls, 0);
 });
@@ -82,7 +82,7 @@ test('the ice sends the ball back into the court, however fast it is', () => {
 });
 
 test('whatever nobody catches ends in the bank', () => {
-  for (const kind of ['drive', 'curve', 'skim', 'lob', 'smash'] as Kind[]) for (const v of [1, 9]) for (const ax of [-5, 0, 5]) for (const az of [-1, -6, -9.9]) {
+  for (const kind of ['drive', 'curve', 'skim', 'lob', 'smash'] as Kind[]) for (const v of [1, 9]) for (const ax of [-4.6, 0, 4.6]) for (const az of [-1, -6, -9.9]) {
     const { p, banked } = path(thrown(kind, v, ax, az, { run: 3, y: kind === 'smash' ? 2 : 1 }));
     assert.ok(banked, `${kind} ${v} to ${ax},${az} stops at z ${p.at(-1)!.z}`);
     for (const q of p) assert.ok(q.y >= radius(v) - 1e-6, 'below the snow');

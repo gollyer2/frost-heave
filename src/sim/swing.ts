@@ -13,7 +13,7 @@ export function seen(a: Athlete, b: { x: number; z: number }) {
 /** Can the mitts get to it now, if they are free? */
 export function inReach(a: Athlete, b: Ball): boolean {
   const { front, side } = seen(a, b), r = radius(b.value);
-  if (front > BODY.r + r + 0.02 || front < -CATCH.behind || Math.abs(side) > (isSliding(a) ? CATCH.slideReach : CATCH.reach)) return false;
+  if (front > BODY.r + r + 0.02 || front < -CATCH.behind || Math.abs(side) > r + (isSliding(a) ? CATCH.slideReach : CATCH.reach)) return false;
   return highEnough(a, b);
 }
 
@@ -28,7 +28,9 @@ export function highEnough(a: Athlete, b: Ball): boolean {
 export function strikes(a: Athlete, b: Ball, dt: number): boolean {
   const r = radius(b.value) * 0.9, tall = isSliding(a) ? BODY.low : BODY.tall;
   if (b.y - r > a.y + tall || b.y + r < a.y) return false;
-  const x1 = b.x - a.x, z1 = b.z - a.z, dx = (b.vx - a.vx) * dt, dz = (b.vz - a.vz) * dt;
+  // Arms that reached for it make you wider, not deeper.
+  const wide = a.hands === 'reach' || a.hands === 'locked' ? (r + BODY.r) / (r + BODY.arms) : 1;
+  const x1 = (b.x - a.x) * wide, z1 = b.z - a.z, dx = (b.vx - a.vx) * wide * dt, dz = (b.vz - a.vz) * dt;
   const q = dx * dx + dz * dz, u = q > 1e-9 ? Math.min(Math.max((x1 * dx + z1 * dz) / q, 0), 1) : 0; // back along the way
   return Math.hypot(x1 - dx * u, z1 - dz * u) <= r + BODY.r;
 }
