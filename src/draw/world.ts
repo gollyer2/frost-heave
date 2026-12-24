@@ -4,7 +4,7 @@ import { Bank } from './bank.ts';
 import { Guide } from './guide.ts';
 import { MOODS, type MoodName } from './light.ts';
 import { Marks } from './marks.ts';
-import { Stadium, type Parts } from './place.ts';
+import { Stadium, Valley, Yard, type Parts } from './place.ts';
 import { Powder } from './powder.ts';
 import { Snow, snowy } from './snow.ts';
 import { QUALITY, type Stage } from './stage.ts';
@@ -44,8 +44,12 @@ export class World {
       wn=normalize(wn-vec3(g1.x,0.,g1.y)*1.6*k1-vec3(g2.x,0.,g2.y)*3.2*k2);`, '// land')); m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m);
   }
 
-  stadium: Stadium | null = null;
-  build(court: Parts, people: Parts) { this.stadium = new Stadium(this, court, people, plate); this.stage.light.hang(this.stadium.lamps); }
+  stadium: Stadium | null = null; yard: Yard | null = null;
+  /** Where everything happens right now. */
+  here: 'lake' | 'yard' = 'lake';
+  build(court: Parts, people: Parts, yard: Parts) { new Valley(this, court); this.stadium = new Stadium(this, court, people, plate); this.yard = new Yard(this, yard); this.go('lake'); }
+  /** To the ice stadium by the lake, or to the yard behind the house. */
+  go(where: 'lake' | 'yard') { this.here = where; this.stadium!.group.visible = where === 'lake'; this.yard!.group.visible = where === 'yard'; this.stage.light.hang((where === 'lake' ? this.stadium! : this.yard!).lamps); }
 
   /** What shiny things mirror: the sky and the snow around. */
   private mirror() {
@@ -63,6 +67,7 @@ export class World {
   clear() { this.marks.clear(); this.powder.clear(); for (const b of this.banks) b.clear(); }
 
   update(dt: number, cam: THREE.Vector3) {
+    if (this.here === 'yard') this.yard?.update(dt);
     this.powder.update(dt); this.marks.flush(this.r);
     for (const b of this.banks) { b.ready(this.r); b.behind(cam); }
     for (const f of this.todo) f(); this.todo.length = 0;

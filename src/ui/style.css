@@ -63,6 +63,8 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 .hint.in { opacity: 1; }
 .hint.big { left: 63%; bottom: 16vh; font-size: calc(var(--u) * 3.6); font-weight: 700; }
 .hint.big .mouse { width: calc(var(--u) * 4.4); }
+.tale { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); font-weight: 700; font-size: calc(var(--u) * 3); white-space: nowrap; text-shadow: 0 0 0.3em #fff, 0 0 0.3em #fff, 0 0 0.8em #fff, 0 0 1.4em #fff; opacity: 0; transition: opacity 0.35s; }
+.tale.in { opacity: 1; }
 .name { position: absolute; left: calc(var(--u) * 5); bottom: 11vh; opacity: 0; transition: opacity 0.3s; }
 .name.in { opacity: 1; }
 .name canvas { display: block; height: calc(var(--u) * 13); margin: 0 0 calc(var(--u) * -1.5) calc(var(--u) * -2.5); }

@@ -86,6 +86,8 @@ export class AthleteView implements Figure {
   heave(kind: Kind, way: number) { const s = way > 0 ? '_r' : '_l'; this.thrown = { clip: kind === 'lob' ? 'throw_lob' : kind === 'smash' ? 'throw_smash' : kind === 'skim' ? 'throw_skim' + s : 'throw_drive' + s, t: 0, kind }; }
   play(clip: string, loop = false) { if (this.has(clip)) this.free = { clip, t: 0, loop }; }
   rest() { this.free = null; }
+  /** The same person at another age. */
+  grow(size: number) { this.size = size; this.root.scale.setScalar(size); }
   /** Forgets everything that went on before. */
   fresh() { this.first = true; this.free = null; this.thrown = null; this.look = null; this.coming = null; this.open = 0; this.onStep = null; this.keyLow = this.keyUp = ''; this.upW = this.runW = 0; this.landT = 9; for (const f of this.feet) { f.on = false; f.step = -1; f.ox = f.oz = f.lift = 0; } }
 

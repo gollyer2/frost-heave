@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { COURT } from '../sim/tune.ts';
+import { NOISE } from './noise.ts';
 import { landAt, type World } from './world.ts';
 
 export type Parts = Map<string, THREE.Object3D>;
@@ -120,13 +121,50 @@ export class Stadium {
     for (const s of [1, 2]) { const w = masts.filter((_, i) => (i < 3) === (s === 1)).map((m) => new THREE.Matrix4().multiplyMatrices(m, at(hang[0], hang[1], hang[2], H))); add(many(court.get('Pennant')!, w, (m) => { const q = (m as THREE.MeshStandardMaterial).clone(); q.side = THREE.DoubleSide; this.flutter(q); this.pennants.push({ m: q, side: s }); return q; })); }
     this.crowd = new Crowd(people, seats); add(this.crowd.group);
     this.board = new Board(court, paint); this.board.group.position.set(0, -0.35, -13.9); this.board.group.scale.setScalar(1.25); add(this.board.group);
-    this.nature(court);
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const q = m.material as THREE.MeshStandardMaterial; if (q.name === 'glow') { q.emissive.set('#ffb765'); q.emissiveIntensity = 2.2; } if (q.name === 'ice') { q.envMapIntensity = 1; m.renderOrder = 1; } } });
     world.scene.add(this.group);
   }
 
-  /** Pines in loose groups on the slopes, a few rocks, and mountains all around. */
-  private nature(court: Parts) {
+  private flutter(q: THREE.MeshStandardMaterial) { q.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.wave); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed=position; { float k=clamp(-position.y/1.4,0.,1.), ph=instanceMatrix[3].z*1.7; transformed.z+=k*(sin(uT*2.1+ph-position.y*3.)*.09+sin(uT*3.7+ph*2.+position.x*5.)*.03); }'); }; }
+
+  dyes(a: THREE.Color, b: THREE.Color) { this.crowd.dyes(a, b); this.board.dyes('#' + a.getHexString(), '#' + b.getHexString()); for (const p of this.pennants) p.m.color.copy(p.side === 1 ? a : b); }
+  update(dt: number, heat: number, hush: number) { this.wave.uT.value += dt; this.crowd.update(dt, heat, hush); this.board.update(dt); }
+}
+
+/** The farmyard behind Oda's house, where every winter of yours began: a plank fence, washing on the line, smoke from the chimney. */
+export class Yard {
+  group = new THREE.Group(); lamps: THREE.Vector3[] = []; private smoke: THREE.InstancedMesh | null = null; private u = { uT: { value: 0 }, uCol: { value: new THREE.Color('#e9dbe6') } };
+  /** Where the washing line hangs: its middle, how high, how long. */
+  line = { x: -6.9, y: 2.1, z: -2.2, long: 7 };
+
+  constructor(world: World, yard: Parts) {
+    const put = (n: string, m: THREE.Matrix4) => { const p = yard.get(n); if (!p) return null; const g = many(p, [m]); g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); this.group.add(g); return p; }, W = COURT.wide, walls: THREE.Matrix4[] = [], ends: THREE.Matrix4[] = [];
+    for (let k = 0; k < 8; k++) { const z = -8.75 + k * 2.5; walls.push(at(W, 0, z), at(-W, 0, z, Math.PI)); }
+    for (const z of [-10, 10]) ends.push(at(W, 0, z), at(-W, 0, z, Math.PI));
+    if (yard.get('Fence')) this.group.add(many(yard.get('Fence')!, walls)); if (yard.get('FenceEnd')) this.group.add(many(yard.get('FenceEnd')!, ends));
+    const home = at(-6.2, 0, -21.5, 0.3), house = put('House', home), q = house?.userData as { smoke?: number[]; lantern?: number[] } | undefined;
+    put('Barn', at(13.6, 0, -9.5, -Math.PI / 2 + 0.22)); put('Woodpile', at(9.2, 0, -15.8, -0.5)); put('Line', at(this.line.x, 0, this.line.z, Math.PI / 2)); put('Bench', at(-9.3, 0, -14.6, 0.55));
+    const post = at(6.7, 0, -5.2, Math.PI), lamp = put('Lantern', post), hangs = (lamp?.userData as { lantern?: number[] } | undefined)?.lantern;
+    if (hangs) this.lamps.push(new THREE.Vector3(...hangs).applyMatrix4(post)); if (q?.lantern) this.lamps.push(new THREE.Vector3(...q.lantern).applyMatrix4(home));
+    this.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'glow') { m.emissive.set('#ffb765'); m.emissiveIntensity = 1.7; } });
+    if (q?.smoke) this.chimney(new THREE.Vector3(...q.smoke).applyMatrix4(home));
+    this.group.visible = false; world.scene.add(this.group);
+  }
+
+  /** Somebody is up already and has lit the stove. */
+  private chimney(p: THREE.Vector3) {
+    const n = 16, g = new THREE.PlaneGeometry(1, 1), m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, vertexShader: `varying vec2 vU; varying float vA; varying float vK; uniform float uT;
+      void main(){ float k=fract(uT*.055+float(gl_InstanceID)/${n}.), s=float(gl_InstanceID)*2.4; vK=s; vU=uv*2.-1.; vA=smoothstep(0.,.06,k)*(1.-k)*(1.-k); vec3 c=vec3(k*k*5.+sin(k*6.+uT*.35+s*.1)*.35*k, k*8.5, k*1.6); vec4 v=viewMatrix*(modelMatrix*vec4(c,1.)); float r=.45+k*2.9; float a=s+k*1.6; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*r; gl_Position=projectionMatrix*v; }`,
+      fragmentShader: `varying vec2 vU; varying float vA; varying float vK; uniform vec3 uCol; ${NOISE} void main(){ float l=length(vU), n=fbm(vU*1.7+vK*3.1); float a=smoothstep(1.,.1,l+(n-.5)*.9)*vA*.5; gl_FragColor=vec4(uCol*(.82+.25*vU.y*.5+.2*n),a); }` });
+    this.smoke = new THREE.InstancedMesh(g, m, n); this.smoke.frustumCulled = false; this.smoke.position.copy(p); this.smoke.renderOrder = 5; const one = new THREE.Matrix4(); for (let i = 0; i < n; i++) this.smoke.setMatrixAt(i, one); this.group.add(this.smoke);
+  }
+  update(dt: number) { this.u.uT.value += dt; }
+}
+
+/** Pines in loose groups on the slopes, a few rocks, and mountains all around: the same valley for every place in it. */
+export class Valley {
+  group = new THREE.Group();
+  constructor(world: World, court: Parts) {
     let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, of: THREE.Matrix4[][] = [[], [], []], rocks: THREE.Matrix4[][] = [[], []];
     for (let g = 0; g < 26; g++) {
       const a = (g / 26) * Math.PI * 2 + r() * 0.2, far = 30 + r() * 75, cx = Math.sin(a) * far * 0.95, cz = Math.cos(a) * far;
@@ -136,10 +174,6 @@ export class Stadium {
     of.forEach((w, i) => { const p = court.get(`Pine_${i + 1}`); if (p && w.length) this.group.add(many(p, w)); });
     rocks.forEach((w, i) => { const p = court.get(`Rock_${i + 1}`); if (p && w.length) this.group.add(many(p, w)); });
     const p = court.get('Peaks'); if (p) { const c = p.clone(); c.position.y = -6; c.traverse((o) => { o.frustumCulled = false; const q = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (q) q.fog = false; }); this.group.add(c); }
+    world.scene.add(this.group);
   }
-
-  private flutter(q: THREE.MeshStandardMaterial) { q.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.wave); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed=position; { float k=clamp(-position.y/1.4,0.,1.), ph=instanceMatrix[3].z*1.7; transformed.z+=k*(sin(uT*2.1+ph-position.y*3.)*.09+sin(uT*3.7+ph*2.+position.x*5.)*.03); }'); }; }
-
-  dyes(a: THREE.Color, b: THREE.Color) { this.crowd.dyes(a, b); this.board.dyes('#' + a.getHexString(), '#' + b.getHexString()); for (const p of this.pennants) p.m.color.copy(p.side === 1 ? a : b); }
-  update(dt: number, heat: number, hush: number) { this.wave.uT.value += dt; this.crowd.update(dt, heat, hush); this.board.update(dt); }
 }

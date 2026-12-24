@@ -24,8 +24,8 @@ void Promise.race([document.fonts.load('400 20px Frost'), wait(1500)]).then(() =
 const fail = (e: unknown) => { rolling = false; said.textContent = 'This browser could not start the game. It needs WebGL 2; please try a current Firefox, Chrome or Edge.'; console.error(e); };
 try {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!, stage = new Stage(canvas, (q.get('quality') as QualityName) ?? 'high'), world = new World(stage), camera = new Camera(stage.cam), controls = new Controls(canvas, stage.cam), mixer = new Mixer(), cast = new Cast();
-  const [court, people] = await Promise.all([loadParts('models/court.glb', (p) => (parts[0] = p)), loadParts('models/crowd.glb', (p) => (parts[1] = p)), cast.load((p) => (parts[2] = p)), mixer.load((p) => (parts[3] = p))]);
-  parts.fill(1); world.build(court, people); world.mood('day');
+  const [court, people, yard] = await Promise.all([loadParts('models/court.glb', (p) => (parts[0] = p)), loadParts('models/crowd.glb', (p) => (parts[1] = p)), loadParts('models/yard.glb'), cast.load((p) => (parts[2] = p)), mixer.load((p) => (parts[3] = p))]);
+  parts.fill(1); world.build(court, people, yard); world.mood('day');
   const app = new App({ stage, world, camera, controls, cast, mixer });
   for (const w of ['pointerdown', 'keydown']) addEventListener(w, () => mixer.wake());
   if (import.meta.env.DEV) Object.assign(window, { fh: { app, get play() { return app.play; }, stage, world, camera, controls, mixer, get sound() { return app.sound; } } });
@@ -37,7 +37,7 @@ try {
     if (q.has('still')) camera.glide(0.001);
     rolling = false; box.remove(); if (!q.has('still')) requestAnimationFrame(loop);
   } else {
-    app.toTitle(); await next(); app.frame(performance.now()); await app.warm(); rolling = false;
+    await app.warm(); app.toTitle(); await next(); app.frame(performance.now()); rolling = false;
     if (!q.has('still')) requestAnimationFrame(loop);
     said.innerHTML = '<b>Click to begin</b>'; await new Promise<void>((f) => { const go = () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); f(); }; addEventListener('pointerdown', go); addEventListener('keydown', go); });
     mixer.wake(); box.classList.add('out'); setTimeout(() => box.remove(), 600); app.toTitle(); void mixer.loadMusic();

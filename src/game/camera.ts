@@ -15,7 +15,7 @@ export class Camera {
   mode: 'play' | 'bank' | 'show' | 'free' = 'play';
   /** How much of every knock and shake gets through. */
   shaky = 1;
-  private shot: { a: Shot; b: Shot; T: number; t: number } | null = null; private mix = { t: 1, T: 1, p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 46 }; private q = new THREE.Quaternion();
+  private shot: { a: Shot; b: Shot; T: number; t: number } | null = null; private live: (() => Shot) | null = null; private mix = { t: 1, T: 1, p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 46 }; private q = new THREE.Quaternion();
   private x = 0; private z = 11; private grow = 0; private lx = 0; private shake = 0; private kick = new THREE.Vector3(); private t = 0; private v = new THREE.Vector3(); private bx = 0;
 
   constructor(cam: THREE.PerspectiveCamera) { this.cam = cam; }
@@ -25,7 +25,9 @@ export class Camera {
   /** From where it is now it glides to whatever comes next. */
   glide(T: number) { const c = this.cam; this.mix = { t: 0, T, p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov }; }
   /** A planned shot, from a to b in T seconds. */
-  show(a: Shot, b: Shot = a, T = 1, glide = 0) { if (glide) this.glide(glide); else this.mix.t = this.mix.T; this.shot = { a, b, T, t: 0 }; this.mode = 'show'; }
+  show(a: Shot, b: Shot = a, T = 1, glide = 0) { if (glide) this.glide(glide); else this.mix.t = this.mix.T; this.shot = { a, b, T, t: 0 }; this.live = null; this.mode = 'show'; }
+  /** A shot that something else steers from picture to picture. */
+  run(f: () => Shot, glide = 0) { this.show(f(), f(), 1, glide); this.live = f; }
   jump(a: { x: number; z: number }) { this.x = a.x * 0.74; this.z = a.z; this.lx = a.x * 0.42; }
 
   update(me: { x: number; y: number; z: number; }, value: number, dt: number, fallen: Athlete | null) {
@@ -33,7 +35,7 @@ export class Camera {
     this.shake *= Math.exp(-7 * dt); this.kick.multiplyScalar(Math.exp(-11 * dt));
     if (this.mode === 'free') return;
     if (this.mode === 'show' && this.shot) {
-      const s = this.shot; s.t += dt; const k = ease(s.t / s.T), l = (i: 0 | 1 | 2 | 3 | 4 | 5 | 6) => s.a[i] + (s.b[i] - s.a[i]) * k;
+      const s = this.shot; s.t += dt; if (this.live) s.a = s.b = this.live(); const k = ease(s.t / s.T), l = (i: 0 | 1 | 2 | 3 | 4 | 5 | 6) => s.a[i] + (s.b[i] - s.a[i]) * k;
       c.position.set(l(0), l(1), l(2)); c.lookAt(l(3), l(4), l(5)); c.fov = l(6);
     } else if (this.mode === 'bank' && fallen) {
       this.bx = damp(this.bx, fallen.x * 0.8, 6, dt);
