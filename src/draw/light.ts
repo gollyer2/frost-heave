@@ -12,8 +12,15 @@ export interface Mood {
 }
 
 export const MOODS = {
-  /** The stadium: clear, cold, late in the afternoon. */
+  // The cup takes one day. The sun goes from the right of the rival's hut round to the left.
+  /** First match: cold and clear, the sun just over the hills. */
+  morning: { sun: [0.76, 0.4, -0.5], sunCol: '#ffe6bd', sunPow: 6.6, up: '#a6c4ff', low: '#f6ece8', fill: 2.0, zenith: '#3f7ccc', middle: '#9dc4ea', edge: '#f6e3d8', glow: '#ffd2a6', haze: '#d3deec', hazeFar: 330, exposure: 0.93, stars: 0, lamps: 0 },
+  /** Second: high sun, short shadows, the deepest blue of the day. */
+  noon: { sun: [0.42, 0.62, -0.66], sunCol: '#fff0cf', sunPow: 5.7, up: '#83afff', low: '#f4f6f8', fill: 1.8, zenith: '#1b50ab', middle: '#5f9ce2', edge: '#d3e6f7', glow: '#fff0d2', haze: '#b9d2ee', hazeFar: 460, exposure: 0.86, stars: 0, lamps: 0 },
+  /** Third, and the title: late in the afternoon, golden. */
   day: { sun: [-0.78, 0.46, -0.46], sunCol: '#ffe2a0', sunPow: 7.8, up: '#9cc0ff', low: '#fff6ea', fill: 2.1, zenith: '#2a5fb8', middle: '#7fb0e8', edge: '#dfe9f5', glow: '#ffcf96', haze: '#c4d7ee', hazeFar: 420, exposure: 0.92, stars: 0, lamps: 0 },
+  /** Fourth: the sun is down behind the hills, the sky still burns, the lanterns are lit. */
+  dusk: { sun: [-0.7, 0.34, -0.63], sunCol: '#ffc48a', sunPow: 4.7, up: '#8caeee', low: '#d4ccd2', fill: 1.75, zenith: '#24407f', middle: '#7f84c2', edge: '#ffbd94', glow: '#ff8a4e', haze: '#b0a6cb', hazeFar: 300, exposure: 0.96, stars: 0.12, lamps: 17 },
   /** Behind the house, before anyone is up. */
   dawn: { sun: [-0.72, 0.3, -0.6], sunCol: '#ffc6a0', sunPow: 4.2, up: '#8fa4ee', low: '#d9c6da', fill: 1.7, zenith: '#4a63a8', middle: '#b4a7cf', edge: '#ffd7bd', glow: '#ffb488', haze: '#dcc6d6', hazeFar: 260, exposure: 0.95, stars: 0, lamps: 9 },
   /** The final: lanterns and northern lights. */
