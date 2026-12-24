@@ -71,7 +71,7 @@ export class Crowd {
 
   constructor(parts: Parts, seats: { m: THREE.Matrix4; side: number }[]) {
     const kinds = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => parts.get(`Fan_${n}`)!), of: typeof seats[] = kinds.map(() => []); let last = -1;
-    for (const s of seats) { let k = Math.floor(Math.random() * 8); if (k === last) k = (k + 3) % 8; last = k; of[k].push(s); }
+    for (const s of seats) { let k = Math.floor(Math.random() * 8); if (k === last || (k === 0 && Math.random() < 0.6)) k = (k + 3) % 8; last = k; of[k].push(s); }
     kinds.forEach((piece, k) => {
       if (!of[k].length) return;
       piece.traverse((o) => {
@@ -105,7 +105,7 @@ export class Stadium {
     const add = (o: THREE.Object3D) => { this.group.add(o); return o; }, H = Math.PI / 2, W = COURT.wide;
     const walls: THREE.Matrix4[] = [], ends: THREE.Matrix4[] = [], stands: THREE.Matrix4[] = [], seats: { m: THREE.Matrix4; side: number }[] = [];
     for (let k = 0; k < 8; k++) { const z = -8.75 + k * 2.5; walls.push(at(W, 0, z), at(-W, 0, z, Math.PI)); }
-    for (const z of [-10.5, 10.5]) ends.push(at(W, 0, z), at(-W, 0, z, Math.PI));
+    for (const z of [-10, 10]) ends.push(at(W, 0, z), at(-W, 0, z, Math.PI));
     const rows = court.get('Stand')!.userData.rows as { z: number; floor: number }[], off = W + 1.75;
     for (const s of [-1, 1]) for (let k = 0; k < 5; k++) {
       const m = at(s * off, 0, -10 + k * 5, s > 0 ? -H : H); stands.push(m);
@@ -134,7 +134,7 @@ export class Stadium {
     }
     of.forEach((w, i) => { const p = court.get(`Pine_${i + 1}`); if (p && w.length) this.group.add(many(p, w)); });
     rocks.forEach((w, i) => { const p = court.get(`Rock_${i + 1}`); if (p && w.length) this.group.add(many(p, w)); });
-    const p = court.get('Peaks'); if (p) { const c = p.clone(); c.position.y = -6; c.traverse((o) => { o.frustumCulled = false; }); this.group.add(c); }
+    const p = court.get('Peaks'); if (p) { const c = p.clone(); c.position.y = -6; c.traverse((o) => { o.frustumCulled = false; const q = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (q) q.fog = false; }); this.group.add(c); }
   }
 
   private flutter(q: THREE.MeshStandardMaterial) { q.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.wave); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed=position; { float k=clamp(-position.y/1.4,0.,1.), ph=instanceMatrix[3].z*1.7; transformed.z+=k*(sin(uT*2.1+ph-position.y*3.)*.09+sin(uT*3.7+ph*2.+position.x*5.)*.03); }'); }; }
