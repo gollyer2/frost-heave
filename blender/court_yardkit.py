@@ -308,9 +308,9 @@ def dome(p, c, half, h, n=8, sink=0.012, seed=0, turn=0.0, tint=(1, 1, 1), hang=
     e = 1 + 0.06 * np.sin(2 * w + m[0]) + 0.05 * np.sin(3 * w + m[1])
     sq = (np.abs(np.cos(w)) ** square + np.abs(np.sin(w)) ** square) ** (-1 / square)
     off = rng.uniform(-0.10, 0.10, 2)
-    R = []
-    for kk, ff in zip(k, f):
-        x, z = np.cos(w) * sq * half[0] * e * kk + off[0] * half[0] * max(ff, 0), np.sin(w) * sq * half[1] * e * kk + off[1] * half[1] * max(ff, 0)
+    R, b = [], min(half)
+    for kk, ff in zip(k, f):                                  # a long cap is as steep at its ends as along its sides
+        x, z = np.cos(w) * sq * e * (half[0] - (1 - kk) * b) + off[0] * b * max(ff, 0), np.sin(w) * sq * e * (half[1] - (1 - kk) * b) + off[1] * b * max(ff, 0)
         y = h * ff * (1 + 0.10 * np.sin(w + m[2])) - (hang * np.maximum(-np.sin(w) if hang < 0 else np.sin(w), 0) if ff < 0.1 else 0) - (sink if ff < 0 else 0)
         R.append(np.stack([c[0] + x * math.cos(turn) + z * math.sin(turn), c[1] + y, c[2] - x * math.sin(turn) + z * math.cos(turn)], 1))
     top = c + arr(0, h * 1.02, 0)

@@ -132,7 +132,7 @@ def house():
         main = (y < roof_y(z) - 0.02) & (np.abs(x) < X - 0.06) & (np.abs(z) < HZ + EAVE - 0.06)
         bay = (y < bay_y(x) - 0.02) & (np.abs(x - BAY_X) < BAY_W + 0.30) & (z < ez + 0.26) & (z > 1)
         return main | bay
-    v = roof_snow(p, S, (-X - 0.5, 4.0, -HZ - EAVE - 0.5), (X + 0.5, 8.0, ez + 0.75), 1560, 0.075, 0.30, under)
+    v = roof_snow(p, S, (-X - 0.5, 4.0, -HZ - EAVE - 0.5), (X + 0.5, 8.0, ez + 0.75), 1450, 0.075, 0.30, under)
     # ---- the drift round the walls, a little one for the porch, steps trodden free
     heap(p, -HX - 0.05, HX + 0.05, -HZ - 0.05, HZ + 0.05, 0.66, 1.35, 0.35, 5, 13, 6, 3, 0.2, np.array([0, 0.16, 0.38, 0.66, 1.0]))
     heap(p, BAY_X - BAY_W - 0.02, BAY_X + BAY_W + 0.02, HZ + 0.2, HZ + BAY_Z + 0.02, 0.34, 0.75, 0.15, 9, 4, 3, 3, 0.2, np.array([0, 0.25, 0.60, 1.0]), side=lambda x, z: 0.25 if z > HZ + BAY_Z - 0.2 and abs(x - BAY_X) < 0.6 else 1.0)
@@ -276,11 +276,11 @@ def fence():
     for k in range(len(w)):
         zc, lean = (e[k] + e[k + 1]) / 2, rng.uniform(-0.004, 0.004)
         x = 0.050 + rng.uniform(-0.005, 0.005)
-        slat(J, (x, -0.04, zc - lean), (x, top[k], zc + lean), w[k] - 0.007, 0.036, up=(-1, 0, 0), strip=kinds[k], tint=tones[k], bev=0.010, ends=(0, 1), wear=0.0)
+        slat(J, (x, -0.04, zc - lean), (x, top[k], zc + lean), w[k] - 0.007, 0.036, up=(-1, 0, 0), strip=kinds[k], tint=tones[k], bev=0.010, ends=(0, 1), back=True, wear=0.0)
     k = 0
     for m, h, back in CAPS:                                   # boards it covers, how high, how far it has slid outwards
         lo, hi, t = e[k], e[k + m], top[k:k + m]
-        dome(p, (0.074 + back, t.mean() - 0.004, (lo + hi) / 2), (0.070 + 0.10 * back, (hi - lo) / 2 + 0.004), h, 8 + 2 * (m > 1), sink=0.012 + np.ptp(t) / 2, seed=300 + k, square=2.6, k=(1.0, 1.02, 0.70), f=(-0.10, 0.34, 0.84))
+        dome(p, (0.074 + back, t.mean() - 0.004, (lo + hi) / 2), (0.070 + 0.10 * back, (hi - lo) / 2 + 0.004), h, 8 + 2 * (m > 1), sink=0.012 + np.ptp(t) / 2, seed=300 + k, square=2.6, k=(1.0, 0.98, 0.42), f=(-0.10, 0.42, 0.88))
         k += m
     # second layer over the joints, rails and posts outside
     planks(J, (0.100, LEN / 2), (0.100, -LEN / 2), (1, 0), -0.04, 1.36, 0.23, strips=("plank0", "plank1", "plank2"), tint=0.92)
@@ -661,7 +661,7 @@ def woodpile():
 
 
 SEAT = 0.455                                                  # height of the seat
-PLACE = (0.34, 0.562, -0.004)                                 # top of the folded blanket: the old mitts lie well here
+PLACE = (0.34, 0.5385, -0.004)                                # top of the folded blanket: the old mitts lie well here
 
 
 def bench():
@@ -680,48 +680,61 @@ def bench():
     slat(J, (-0.62, 0.155, -0.03), (0.62, 0.155, -0.03), 0.075, 0.045, up=(0, 0, 1), strip="plank2", tint=0.85, back=True, ends=(0, 0))
     for y, w in ((0.66, 0.11), (0.845, 0.15)):
         slat(J, (-L, y, -0.222 - (y - 0.66) * 0.05), (L, y, -0.222 - (y - 0.66) * 0.05), w, 0.032, up=(0, 0, 1), strip="plank0" if y > 0.7 else "plank1", tint=0.95, back=True, seg=0.8, bev=0.010)
-    # blanket: one length of cloth folded over twice
-    th, w = 0.031, 0.225
-    line = [(-0.175, 0.0), (-0.06, 0.001), (0.07, 0.0), (0.158, 0.001)] + [(0.158 + 0.0165 * math.sin(a), 0.0165 - 0.0165 * math.cos(a)) for a in (0.8, 1.57, 2.35)] + [(0.155, 0.033), (0.05, 0.034), (-0.07, 0.033), (-0.158, 0.034)]
-    line += [(-0.158 - 0.0165 * math.sin(a), 0.0505 - 0.0165 * math.cos(a)) for a in (0.8, 1.57, 2.35)] + [(-0.155, 0.067), (-0.04, 0.068), (0.07, 0.067), (0.150, 0.066), (0.166, 0.060)]
-    c = np.array(line)
+    blanket(p, arr(PLACE[0], SEAT, 0.0), BLANKET, WOOL)
+    mug(J, (-0.13, SEAT, 0.075), 0.35)
+    dome(p, (-0.515, SEAT - 0.004, -0.015), (0.270, 0.180), 0.066, 16, sink=0.010, seed=14, square=2.7, k=(1.0, 0.985, 0.90, 0.55), f=(-0.05, 0.30, 0.66, 0.95))
+    dome(p, (0.0, 0.919, -0.231), (0.775, 0.026), 0.044, 14, sink=0.006, seed=13, square=5.0, k=(1.0, 0.98, 0.55), f=(-0.10, 0.45, 0.92))
+    for s in (-1, 1):
+        heap(p, s * 0.62 - 0.045, s * 0.62 + 0.045, -0.24, 0.17, 0.10, 0.18, 0.04, 14 + s, 1, 2, 4, 0.0, np.array([0, 0.25, 0.58, 1.0]))
+    return finish(J, None, 0.35, 0.40)
+
+
+def blanket(p, at, box, side):
+    """One length of thick woven wool, folded over twice: every layer ends a little differently, every edge is round."""
+    import court_fast as fast
+    th, w, g = 0.0255, 0.225, 0.0270                          # thickness, half width, from layer to layer
+    bend = lambda z, y, s: [(z + s * g / 2 * math.sin(a), y + g / 2 - g / 2 * math.cos(a)) for a in np.linspace(0, math.pi, 6)]
+    c = [(-0.172, 0.0), (-0.05, 0.0), (0.06, 0.0)] + bend(0.146, 0.0, 1) + [(0.04, g), (-0.07, g)] + bend(-0.150, g, -1) + [(-0.03, 2 * g), (0.06, 2 * g), (0.136, 2 * g - 0.001), (0.156, 2 * g - 0.005), (0.163, 2 * g - 0.009)]
+    c = np.array(c)
+    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))])
+    bx, by, bw, bh = box
+    P = (bh - 5) / ((bw - 4) / (2 * w))                       # length of cloth that the picture shows; it runs there and back
+    more = np.arange(1, int(run[-1] / P) + 1) * P
+    r = np.unique(np.round(np.concatenate([run, more[np.abs(more[:, None] - run).min(1) > 1e-3]]), 5))
+    c = np.stack([np.interp(r, run, c[:, 0]), np.interp(r, run, c[:, 1])], 1)
     d = unit(np.gradient(c, axis=0))
     nn = np.stack([-d[:, 1], d[:, 0]], 1)
     f = np.ones(len(c))
-    f[[0, -1]] = 0.35
-    ring = np.vstack([c + nn * (th / 2 * f)[:, None], (c - nn * (th / 2 * f)[:, None])[::-1]])
-    rn = np.vstack([nn, -nn[::-1]])
-    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))])
-    v = np.concatenate([run, run[::-1]]) / run[-1]
-    xs = np.array([-1, -0.96, -0.4, 0.25, 0.96, 1.0]) * w
-    sh = np.array([0.90, 1.0, 1.0, 1.0, 1.0, 0.90])
-    bx, by, bw, bh = BLANKET
+    f[[0, -1]], f[-2] = 0.35, 0.85
+    v = np.abs((r / P + 1) % 2 - 1)
+    ring, rn, rv, rr = np.vstack([c, c[::-1]]), np.vstack([nn, -nn[::-1]]), np.r_[v, v[::-1]], np.r_[r, r[::-1]]
+    rf = np.r_[f, f[::-1]]
+    xs, fat, out = np.array([-1, -0.978, -0.92, -0.35, 0.35, 0.92, 0.978, 1.0]), (0.22, 0.80, 1, 1, 1, 1, 0.80, 0.22), (-2.2, -0.7, -0.1, 0, 0, 0.1, 0.7, 2.2)
     R, N, U = [], [], []
-    for i, x in enumerate(xs):
-        q = ring.mean(0) + (ring - ring.mean(0)) * [1 + 0.012 * math.sin(i * 2.1), 1]
-        q = np.where(i in (0, 5), ring - rn * th * 0.22, q)
-        R.append(np.column_stack([np.full(len(q), x + 0.004 * np.sin(q[:, 1] * 90)), q[:, 1] + 0.003 * math.sin(i * 1.7) * q[:, 1] / 0.07, q[:, 0]]))
-        N.append(unit(np.column_stack([np.full(len(q), (-0.8, 0, 0, 0, 0, 0.8)[i]), rn[:, 1], rn[:, 0]])))
-        U.append(np.column_stack([np.full(len(q), (bx + 2 + (bw - 4) * (x / w * 0.5 + 0.5)) / WOOL), (by + 2 + (bh - 4) * v) / WOOL]))
-    m = len(ring)
-    i, j = np.meshgrid(np.arange(5), np.arange(m), indexing="ij")
+    for x, k, o in zip(xs, fat, out):
+        e = x * w + abs(x) ** 6 * (0.0065 * np.sin(rr * 9.0 + (1.0 if x > 0 else 3.4)) + 0.003 * np.sin(rr * 23.0 + x))       # the edges do not lie exactly on each other
+        q = ring + rn * (th / 2 * rf * k)[:, None]
+        y = q[:, 1] + th / 2 + 0.0022 * np.sin(x * 2.6 + q[:, 0] * 14 + 1.0) * q[:, 1] / 0.06 - 0.0030 * abs(x) ** 8 * q[:, 1] / 0.06
+        R.append(np.column_stack([e, y, q[:, 0] + 0.0025 * math.sin(x * 3.0 + 0.4)]))
+        N.append(unit(np.column_stack([np.full(len(q), o), rn[:, 1], rn[:, 0]])))
+        U.append(np.column_stack([np.full(len(q), (bx + 2 + (bw - 4) * (x * 0.5 + 0.5)) / side), (by + 2.5 + (bh - 5) * rv) / side]))
+    m, n = len(ring), len(xs)
+    i, j = np.meshgrid(np.arange(n - 1), np.arange(m), indexing="ij")
     a, b = (i * m + j).ravel(), (i * m + (j + 1) % m).ravel()
     T = np.vstack([np.stack([a, b, b + m], 1), np.stack([a, b + m, a + m], 1)])
-    V, N, U = np.concatenate(R), np.concatenate(N), np.concatenate(U)
+    V, N, U = np.concatenate(R) + at, np.concatenate(N), np.concatenate(U)
     h = m // 2
-    e = [t for k, o in ((0, -1), (5, 1)) for q in range(h - 1) for t in ((k * m + q, k * m + q + 1, k * m + m - 2 - q), (k * m + q, k * m + m - 2 - q, k * m + m - 1 - q))]
-    at = arr(PLACE[0], SEAT + th / 2 + 0.001, 0.0)
-    V = V + at
-    p.add("wool", V, N, U, facing(V, T, N))
-    E = np.array(e)
-    M = np.where((np.arange(len(V)) < m)[:, None], arr(-1, 0, 0), arr(1, 0, 0))
-    p.add("wool", V, M, U, facing(V, E, M), 0.88)
-    mug(J, (-0.13, SEAT, 0.075), 0.35)
-    dome(p, (-0.515, SEAT - 0.004, -0.015), (0.270, 0.180), 0.066, 16, sink=0.010, seed=14, square=2.7, k=(1.0, 0.985, 0.90, 0.55), f=(-0.05, 0.30, 0.66, 0.95))
-    dome(p, (0.0, 0.919, -0.231), (0.79, 0.024), 0.046, 14, sink=0.006, seed=13, square=6.0, **SILL)
-    for s in (-1, 1):
-        heap(p, s * 0.62 - 0.045, s * 0.62 + 0.045, -0.24, 0.17, 0.10, 0.18, 0.05, 14 + s, 1, 2, 4, 0.0, np.array([0, 0.25, 0.58, 1.0]))
-    return finish(J, None, 0.35, 0.40)
+    ends = np.array([t for k in (0, n - 1) for q in range(h - 1) for t in ((k * m + q, k * m + q + 1, k * m + m - 2 - q), (k * m + q, k * m + m - 2 - q, k * m + m - 1 - q))])
+    # nobody sees where layer lies on layer, or the side on the seat
+    F = facing(V, np.vstack([T, ends]), N)
+    K = V[F].mean(1)
+    M = unit(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]))
+    y = at[1] - 0.0005
+    seat = np.array([[at[0] - 1, y, -1], [at[0] + 1, y, -1], [at[0] + 1, y, 1], [at[0] - 1, y, 1]])
+    seen = fast.occlusion(K, M, fast.Bvh(np.vstack([V, seat]), np.vstack([F, np.array([[0, 2, 1], [0, 3, 2]]) + len(V)])), 0.10, 64, 0.0006) > 0.03
+    F = F[seen]
+    u, F = np.unique(F, return_inverse=True)
+    p.add("wool", V[u], N[u], U[u], F.reshape(-1, 3))
 
 
 def mug(J, c, turn):

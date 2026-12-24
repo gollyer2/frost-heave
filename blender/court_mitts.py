@@ -412,13 +412,25 @@ def paint_rest(C, G):
     bx, by, bw, bh = BLANKET                                   # u across the blanket, v along the way it is folded: woven, with stripes
     y, x = np.mgrid[0:bh, 0:bw].astype(float)
     n1, n2 = grain(61, bh, bw, 5, 12), grain(62, bh, bw, 70, 160)
-    tw = 0.5 + 0.5 * np.sin((x * 1.0 + y * 1.0) * TAU / 5.0)
-    c = np.tile(hexc("#b7aa95"), (bh, bw, 1))
-    for a, b, h in ((0.10, 0.20, "#4a4038"), (0.23, 0.26, "#e6dcc8"), (0.29, 0.44, BLUE), (0.47, 0.50, "#e6dcc8"), (0.74, 0.80, "#4a4038"), (0.84, 0.87, "#e6dcc8")):
-        m = (sstep(a - 0.004, a + 0.004, x / bw) * sstep(b + 0.004, b - 0.004, x / bw))[..., None]
-        c = c + (hexc(h) - c) * m
-    C[by:by + bh, bx:bx + bw] = np.clip(c * (0.80 + 0.17 * tw + 0.05 * n1 + 0.08 * n2)[..., None], 0, 1)
-    G[by:by + bh, bx:bx + bw] = 0.9 * tw + 0.6 * n2
+    stripe = lambda u: sum(((sstep(p - 0.006, p + 0.006, u) * sstep(q + 0.006, q - 0.006, u))[..., None] * (hexc(h) - hexc("#b9ad99")) for p, q, h in
+                            ((0.10, 0.20, "#4a4038"), (0.23, 0.26, "#e6dcc8"), (0.29, 0.44, BLUE), (0.47, 0.50, "#e6dcc8"), (0.74, 0.80, "#4a4038"), (0.84, 0.87, "#e6dcc8"))), hexc("#b9ad99"))
+    k = 4.0                                                   # thick yarn, woven two over two under
+    X, Y = x + 0.7 * n1, y + 0.7 * n2
+    i, j = np.floor(X / k), np.floor(Y / k)
+    over = (i + j) % 4 < 2
+    fx, fy = X / k - i, Y / k - j
+    along = lambda a, b: ((a + b) % 4 % 2 + 0)                # which half of its float this crossing is
+    lx, ly = (along(i, j) + fx) / 2, (along(i, j) + fy) / 2
+    body = lambda f, l: np.sin(np.clip(f, 0, 1) * math.pi) ** 0.55 * (0.45 + 0.55 * np.sin(np.clip(l, 0, 1) * math.pi) ** 0.6)
+    h = np.where(over, body(fx, ly), 0.86 * body(fy, lx))
+    ply = 0.5 + 0.5 * np.sin(np.where(over, Y * 1.0 + X * 1.4, X * 1.0 + Y * 1.4) * TAU / 4.6)
+    warp, weft = stripe((i + 0.5) * k / bw), hexc("#a99c88")
+    c = np.where(over[..., None], warp, 0.62 * warp + 0.38 * weft)
+    c = c * (0.62 + 0.38 * h + 0.06 * (ply - 0.5) + 0.06 * n1 + 0.04 * n2)[..., None]
+    from scipy.ndimage import gaussian_filter
+    c = 0.65 * c + 0.35 * gaussian_filter(c, (0.9, 0.9, 0))
+    C[by:by + bh, bx:bx + bw] = np.clip(c, 0, 1)
+    G[by:by + bh, bx:bx + bw] = 1.5 * h + 0.3 * ply * h + 0.4 * n2
     bx, by, bw, bh = CORD
     y, x = np.mgrid[0:bh, 0:bw].astype(float)
     b = np.sin(((x / bw * 24 + y / bh) % 1.0) * math.pi) ** 0.7
@@ -439,7 +451,7 @@ def rope_y(x):
 
 def line():
     """Fourteen winters of one child on a washing line, the first on the left. The fifth has only one mitt: the other lies under some snow."""
-    from court_yardkit import Joiner, pole, dome, heap, slat, arr, shade, SILL
+    from court_yardkit import Joiner, pole, dome, heap, slat, arr, shade
     J = Joiner(820)
     p, rng = J.p, np.random.default_rng(12)
     for s, bend in ((-1, 0.07), (1, -0.05)):                  # two crooked young birches, forked where the rope lies
@@ -451,7 +463,7 @@ def line():
         for q, (dx, dz, h) in enumerate(((0.05, 0.085, 0.24), (-0.03, -0.095, 0.17))):
             e = top + arr(dx * s, h, dz)
             pole(J, [top - arr(0, 0.05, 0), top + arr(dx * s * 0.5, 0.05, dz * 0.75), e], [0.030, 0.024, 0.016], 6, "plank0", 0.92, (0, 1), 0.06)
-            dome(p, e + arr(0, -0.004, 0), (0.026, 0.026), 0.036, 7, seed=40 + q + int(s), square=2.0, **SILL)
+            dome(p, e + arr(0, -0.004, 0), (0.025, 0.025), 0.032, 7, seed=40 + q + int(s), square=2.0, k=(1.0, 0.94, 0.58), f=(-0.12, 0.42, 0.88))
         for k in range(2):
             y = 0.8 + 0.5 * k + 0.1 * s
             b = c(y / (ROPE_AT + 0.05))
