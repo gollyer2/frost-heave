@@ -7,6 +7,8 @@ A one-on-one snowball sport for the browser. Catch the snowball, swing it round,
     npm test         # the rules of the sport
     npm run build    # dist/ is the finished game
 
+On Windows, `Play Frost Heave.cmd` serves the finished game from `dist/` and opens it in your browser.
+
 - `src/sim` is the sport itself, without any drawing: 120 fixed steps a second, the same result every time.
 - `src/ai` plays it with the same buttons as a person.
 - `src/draw`, `src/sound`, `src/ui` show it.
