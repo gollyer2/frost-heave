@@ -33,7 +33,8 @@ try {
   const app = new App({ stage, world, camera, controls, cast, mixer });
   for (const w of ['pointerdown', 'keydown']) addEventListener(w, () => mixer.wake());
   if (import.meta.env.DEV) Object.assign(window, { fh: { app, get play() { return app.play; }, stage, world, camera, controls, mixer, get sound() { return app.sound; } } });
-  const loop = (now: number) => { app.frame(now); requestAnimationFrame(loop); };
+  // The next picture is ordered first: whatever may go wrong in this one, the match goes on.
+  const loop = (now: number) => { requestAnimationFrame(loop); app.frame(now); };
   if (import.meta.env.DEV && (q.has('still') || q.has('bot') || q.has('rival')) && !q.has('menu')) {
     // Straight into a match, for films and measurements.
     const stop = TOUR.find((s) => s.who === ((q.get('rival') ?? 'bruno') as RivalName))!, seed = +(q.get('seed') ?? 1); app.toCup(stop); app.begin(); const p = app.play!;
