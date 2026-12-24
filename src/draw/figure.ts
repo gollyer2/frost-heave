@@ -12,6 +12,8 @@ export interface Figure {
   group: THREE.Object3D;
   /** Where the eyes go. */
   look?: THREE.Vector3 | null;
+  /** The ball that will be here in a moment: where it is, how big, and in how many seconds. */
+  coming?: { p: THREE.Vector3; r: number; eta: number } | null;
   /** Called for every boot that is set down. Without it the match guesses the steps. */
   onStep?: ((x: number, z: number, yaw: number, speed: number) => void) | null;
   /** The ball has left the mitts. */

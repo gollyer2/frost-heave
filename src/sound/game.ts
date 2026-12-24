@@ -12,7 +12,7 @@ const deep = (v: number) => 1.1 - ((v - 1) % 3) * 0.09;
 export class MatchSound {
   /** 0 nobody cares, 1 everybody is on their feet. */
   heat = 0;
-  private x: Mixer; private near = 0; private said = -1; private quiet = 0; private t = 0;
+  private x: Mixer; private near = 0; private said = -1; private quiet = 0; private hold = 0; private t = 0;
 
   constructor(x: Mixer) { this.x = x; }
 
@@ -77,9 +77,9 @@ export class MatchSound {
     // The people. They go quiet when everything hangs on one ball.
     this.quiet += ((big && m.phase === 'rally' ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt * 3));
     this.heat += (0.1 - this.heat) * (1 - Math.exp(-dt * (m.phase === 'rally' ? 0.05 : 0.35)));
-    const h = this.heat * (1 - this.quiet * 0.92), L = (a: number, b: number) => Math.max(0, Math.min(1, (h - a) / (b - a)));
-    x.loop('claps_1_loop', 0.16 + 0.2 * L(0, 0.3) * (1 - L(0.45, 0.7))); x.loop('claps_2_loop', 0.42 * L(0.3, 0.55) * (1 - L(0.7, 0.9))); x.loop('claps_3_loop', 0.55 * L(0.65, 0.95));
-    x.loop('bells_1_loop', 0.1 * L(0.05, 0.25) * (1 - L(0.4, 0.6))); x.loop('bells_2_loop', 0.24 * L(0.35, 0.6) * (1 - L(0.75, 0.95))); x.loop('bells_3_loop', 0.34 * L(0.7, 1));
+    this.hold += ((m.a[0].swing ? 1 : 0) - this.hold) * (1 - Math.exp(-dt * 9)); const soft = 1 - this.hold * 0.38, h = this.heat * (1 - this.quiet * 0.92), L = (a: number, b: number) => Math.max(0, Math.min(1, (h - a) / (b - a)));
+    x.loop('claps_1_loop', soft * (0.16 + 0.2 * L(0, 0.3) * (1 - L(0.45, 0.7)))); x.loop('claps_2_loop', soft * (0.42 * L(0.3, 0.55) * (1 - L(0.7, 0.9)))); x.loop('claps_3_loop', soft * (0.55 * L(0.65, 0.95)));
+    x.loop('bells_1_loop', soft * (0.1 * L(0.05, 0.25) * (1 - L(0.4, 0.6)))); x.loop('bells_2_loop', soft * (0.24 * L(0.35, 0.6) * (1 - L(0.75, 0.95)))); x.loop('bells_3_loop', soft * (0.34 * L(0.7, 1)));
     x.loop('wind_loop', 0.16 + this.quiet * 0.2);
   }
 

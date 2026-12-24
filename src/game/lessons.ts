@@ -27,8 +27,6 @@ export interface Task {
   charged?: Power;
   /** Counts up to this value instead. */
   grow?: number;
-  /** Where you stand at the start. */
-  stand?: number;
 }
 export interface Course { title: string; tasks: Task[]; end: string }
 
@@ -65,7 +63,7 @@ export const WARM: Partial<Record<RivalName, Course>> = {
   ] },
   magnus: { title: 'Warming up with Magnus', end: 'Ready.', tasks: [
     tryIt('echo', 'Your throw comes twice.'),
-    { pics: ['front', 'press'], text: 'A heavy ball shoves you back, and into the bank if you stand too deep.', more: 'Go up to the line for it. A perfect catch does not shove you at all.', drill: { gives: { kind: 'drive', value: 7 } }, times: 1, pace: 0.9, stand: 8, ok: (e) => e.t === 'pass' && e.side === 0 && e.turn === 1 && 'You stood your ground.', no: (e) => (lostBy(e) === 'buried' ? 'Right into the bank. Closer to the line.' : null) },
+    { pics: ['front', 'press'], text: 'A heavy ball shoves you back, and into the bank if you stand too deep.', more: 'Go up to the line for it. A perfect catch does not shove you at all.', drill: { gives: { kind: 'drive', value: 7 } }, times: 1, pace: 0.9, ok: (e) => e.t === 'pass' && e.side === 0 && e.turn === 1 && 'You stood your ground.', no: (e) => (lostBy(e) === 'buried' ? 'Right into the bank. Closer to the line.' : null) },
     { pics: ['back', 'press'], text: 'He throws high and deep. Run back under it.', drill: { gives: { kind: 'lob', value: 3 } }, times: 1, ok: timing },
     { pics: ['side'], text: 'His Crystal Snowball comes back off the banks. It only counts if it hits you.', more: 'From behind as well. Watch the marks on the snow.', drill: { gives: { kind: 'drive', value: 3, power: 'crystal', beside: 1 } }, times: 1, ok: (e) => (e.t === 'shatter' ? 'Broken. Nobody scores.' : mine(e) ? 'Caught. Now it is yours.' : false), no: (e) => (lostBy(e) === 'hit' ? 'It is still there after the bank.' : null) },
   ] },

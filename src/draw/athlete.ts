@@ -40,6 +40,8 @@ export class AthleteView implements Figure {
   group = new THREE.Group(); who: Who;
   /** Where the eyes go. */
   look: THREE.Vector3 | null = null;
+  /** The ball that will be here in a moment. The mitts open towards it. */
+  coming: { p: THREE.Vector3; r: number; eta: number } | null = null; private open = 0;
   /** Told whenever a boot is set down. */
   onStep: ((x: number, z: number, yaw: number, speed: number) => void) | null = null;
   /** A move for its own sake: joy, defeat, a wave. Ends as soon as there is something to do. */
@@ -85,7 +87,7 @@ export class AthleteView implements Figure {
   play(clip: string, loop = false) { if (this.has(clip)) this.free = { clip, t: 0, loop }; }
   rest() { this.free = null; }
   /** Forgets everything that went on before. */
-  fresh() { this.first = true; this.free = null; this.thrown = null; this.look = null; this.onStep = null; this.keyLow = this.keyUp = ''; this.upW = this.runW = 0; this.landT = 9; for (const f of this.feet) { f.on = false; f.step = -1; f.ox = f.oz = f.lift = 0; } }
+  fresh() { this.first = true; this.free = null; this.thrown = null; this.look = null; this.coming = null; this.open = 0; this.onStep = null; this.keyLow = this.keyUp = ''; this.upW = this.runW = 0; this.landT = 9; for (const f of this.feet) { f.on = false; f.step = -1; f.ox = f.oz = f.lift = 0; } }
 
   /** Everything the body does right now: one move for all of it, perhaps another for what is above the hips. */
   private pick(a: Athlete, p: Place, dt: number, v: number): { low: string; t: number; up: string; ut: number; fade: number; turn: number } {
@@ -154,6 +156,7 @@ export class AthleteView implements Figure {
     this.plant(ground, v, vx, vz, dt, now.low.startsWith('swing'));
     this.watch(a, now.low, dt);
     if (this.tee > 0) this.letter();
+    if (!ball) this.await(a, dt);
     this.hands(ball, size, dt, g.position, a);
     this.time += dt; this.wind.set(Math.sin(this.time * 1.3) * 1.2 + 1.5, 0, Math.sin(this.time * 0.9 + 2) * 0.9); for (const t of this.tails) t.update(Math.min(dt, 0.05), this.wind);
     this.first = false;
@@ -192,6 +195,18 @@ export class AthleteView implements Figure {
     const k = 1 - Math.exp(-dt * 12); this.headYaw += (yaw - this.headYaw) * k; this.headPitch += (pitch - this.headPitch) * k; if (Math.abs(this.headYaw) + Math.abs(this.headPitch) < 0.005) return;
     this.b.Chest.getWorldQuaternion(this.q); this.w.set(0, 1, 0).applyQuaternion(this.q); this.q2.setFromAxisAngle(this.w, this.headYaw * 0.4); turnBone(this.b.Neck, this.q2); this.q2.setFromAxisAngle(this.w, this.headYaw * 0.6); turnBone(this.b.Head, this.q2);
     this.b.Head.getWorldQuaternion(this.q); this.w.set(1, 0, 0).applyQuaternion(this.q); this.q2.setFromAxisAngle(this.w, -this.headPitch); turnBone(this.b.Head, this.q2);
+  }
+
+  /** Gets ready for a ball that is on its way: arms out to where it will be, palms towards it. */
+  private await(a: Athlete, dt: number) {
+    const c = this.coming, want = c && (a.hands === 'free' || a.hands === 'reach') && !this.thrown && !this.free ? ease(1 - (c.eta - 0.06) / 0.42) * (a.hands === 'reach' ? 0.95 : 0.8) : 0; this.open += (want - this.open) * (1 - Math.exp(-dt * (want > this.open ? 20 : 12))); if (this.open < 0.01 || !c) return;
+    const [l, r] = this.arms, S = placeOf(l.up, new THREE.Vector3()).lerp(placeOf(r.up, this.w), 0.5), to = this.d.copy(c.p).sub(S), far = to.length() || 1, dir = to.clone().divideScalar(far), half = Math.min(0.34, c.r * 0.75 + 0.07) * this.size, mid = S.clone().addScaledVector(dir, Math.min(far - c.r * 0.5, 0.5 * this.size));
+    const out = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)); if (out.lengthSq() < 0.05) return; out.normalize(); const ls = placeOf(l.up, this.v).sub(S).dot(out) > 0 ? 1 : -1;
+    for (const m of this.arms) {
+      const s = (m === l ? ls : -ls), from = placeOf(m.hand, new THREE.Vector3()), goal = mid.clone().addScaledVector(out, s * half); m.hand.getWorldQuaternion(this.q);
+      const palm = new THREE.Vector3(0, 0, -1).applyQuaternion(this.q), face = dir.clone().multiplyScalar(0.75).addScaledVector(out, -s * 0.66).normalize(); this.q2.setFromUnitVectors(palm, face); const turned = this.q2.multiply(this.q).clone();
+      limb(m.up, m.low, m.hand, from.lerp(goal, this.open)); setWorldTurn(m.hand, this.q.slerp(turned, this.open * 0.7));
+    }
   }
 
   /** Both mitts on the ball, whatever size it is. */

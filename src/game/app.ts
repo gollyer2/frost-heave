@@ -46,17 +46,24 @@ export class App {
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !ui.open) this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     addEventListener('mousemove', (e) => { if (this.where === 'title') title.watch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
-    addEventListener('pointerdown', () => { if (this.where === 'intro') this.go(); });
+    addEventListener('pointerdown', () => { if (this.where === 'intro' && this.t > 0.3) this.go(); });
+    if (k.world.stadium) k.world.stadium.board.onPlate = () => { if (this.where === 'match') k.mixer.play('plate', { x: 0, z: -13, v: 1.2, wet: 0.35, delay: 0.14 }); };
     this.apply();
   }
   private all() { return { ui: this.ui, title: this.title, controls: this.k.controls }; }
+
+  /** Snow blows over the picture, and behind it the place or the people change. */
+  private blow = { v: 0, f: null as (() => void) | null, T: 0.15 };
+  private swap(f: () => void, T = 0.15) { this.blow.f = f; this.blow.T = T; }
+  /** What was about to change changes now. */
+  private settle() { const { blow } = this, f = blow.f; if (f) { blow.f = null; blow.v = 1; f(); } }
 
   /** Later, in seconds of this screen. */
   private then(s: number, f: () => void) { this.todo.push({ at: this.t + s, f }); }
   private enter(w: App['where']) { this.where = w; this.t = 0; this.todo.length = 0; if (w !== 'lesson') { this.lesson = null; this.panel.classList.remove('in'); this.k.world.guide.spot(null); this.k.controls.mute = false; } }
 
   apply() {
-    const s = this.save.set, { mixer, controls, stage, camera } = this.k; mixer.vol.fx = s.sound; mixer.vol.music = s.music; controls.sense = s.sense; camera.shaky = s.shake; this.slow = s.pace; if (this.play) this.play.pace = s.pace;
+    const s = this.save.set, { mixer, controls, stage, camera } = this.k; mixer.vol.fx = s.sound; mixer.vol.music = s.music; controls.sense = s.sense; camera.shaky = s.shake; this.slow = s.pace; if (this.lesson) this.lesson.slow = s.pace; else if (this.play) this.play.pace = s.pace;
     if (s.quality === 'auto') stage.watch = true; else { stage.watch = false; stage.set(s.quality); }
     store(this.save);
   }
@@ -64,8 +71,8 @@ export class App {
   // ---- title
 
   toTitle(quick = false) {
-    const { camera } = this.k; this.enter('title'); this.leave(); this.title.start(quick); this.hud(false);
-    camera.show([0.35, 1.5, 3.0, -0.2, 1.36, 10, 35], [-0.25, 1.42, 3.5, -0.25, 1.24, 10, 35], 7);
+    const { camera, world } = this.k, set = () => { this.enter('title'); this.leave(); world.mood('day'); this.title.start(quick); this.hud(false); camera.show([0.35, 1.5, 3.0, -0.2, 1.36, 10, 35], [-0.25, 1.42, 3.5, -0.25, 1.24, 10, 35], 7); };
+    if (this.play) this.swap(set, 0.2); else set();
     const learned = this.save.learned.includes('first'), began = Object.keys(this.save.won).length > 0;
     this.ui.show('title', [this.ui.menu([{ text: began ? 'Go on' : 'Play', go: () => (learned ? this.toCup() : this.first()), first: true }, ...(learned ? [{ text: 'Lesson', go: () => this.first() }] : []), { text: 'Settings', go: () => this.settings(() => this.toTitle(true)) }], 'row')]);
   }
@@ -78,19 +85,18 @@ export class App {
   private open(i: number) { return i === 0 || !!this.save.won[TOUR[i - 1].who]; }
 
   toCup(at?: Stop) {
-    const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.enter('cup'); this.title.stop();
-    const about = h('div', 'about');
+    const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.settle(); this.enter('cup'); this.hud(false);
+    const about = h('div', 'about'); let fresh = true;
     const show = (s: Stop) => {
-      if (this.stop !== s || !this.play) this.prepare(s);
+      if (this.stop !== s || !this.play || fresh) { fresh = false; this.stop = s; this.swap(() => { this.prepare(s); this.face(); }); }
       const w = this.save.won[s.who]; about.style.setProperty('--them', DYES[s.who]); about.replaceChildren(h('p', '', h('b', '', s.is)), h('p', '', s.tip), h('p', 'soft', w ? `You won ${w.score[0]} : ${w.score[1]}. Longest rally: ${times(w.rally, 'catch', 'catches')}.` : s.sets > 1 ? 'The final. Best of three.' : `First to ${s.target}.`));
-      this.face();
     };
     const list = this.ui.menu(TOUR.map((s, i) => { const w = this.save.won[s.who]; return { text: s.name, note: w ? `${w.score[0]} : ${w.score[1]}` : this.open(i) ? '' : ' ', off: !this.open(i), first: s === pick, cls: 'who', go: () => { show(s); this.begin(); }, on: () => show(s) }; }));
     const have = TOUR.filter((s) => s.gives && this.save.won[s.who]).map((s) => s.gives!), bag = h('div', 'bag');
     const pack = () => { const now = this.own()[0]; bag.replaceChildren(h('span', 'soft', 'You carry'), ...have.map((p) => { const b = this.ui.button({ text: '', go: () => { this.save.power = p; store(this.save); if (this.play) this.play.match.powers[0] = [p]; pack(); } }), im = h('img'); im.src = PICTURES[p] ??= specialPicture(p); im.alt = NAMES[p]; b.replaceChildren(im); b.classList.toggle('on', p === now); return b; }), h('p', '', h('b', '', NAMES[now]), ` ${ABOUT[now]}`)); };
     if (have.length) pack();
     this.ui.show('cup sheet', [h('div', 'in-sheet', h('h2', '', 'Midwinter Cup'), list, about, have.length ? bag : null)], () => this.toTitle(true));
-    this.prepare(pick); show(pick); this.hud(false);
+    show(pick);
   }
 
   /** The rival, face to face. */
@@ -110,8 +116,7 @@ export class App {
 
   /** With Oda, behind the house. */
   first() {
-    const s = TOUR[TOUR.length - 1]; this.prepare(s);
-    this.teach(FIRST, () => { if (!this.save.learned.includes('first')) this.save.learned.push('first'); store(this.save); this.toCup(); });
+    this.ui.close(); this.swap(() => { this.prepare(TOUR[TOUR.length - 1]); this.teach(FIRST, () => { if (!this.save.learned.includes('first')) this.save.learned.push('first'); store(this.save); this.toCup(); }); }, 0.25);
   }
 
   private teach(c: Course, after: () => void) {
@@ -120,7 +125,7 @@ export class App {
     l.show = (b) => this.exercise(c, b); l.note = (text, good) => { this.noted.textContent = text; this.noted.className = `note ${good ? 'good' : ''}`; void this.noted.offsetWidth; this.noted.classList.add('in'); if (good) this.k.mixer.play('plate', { v: 0.5, spread: 0.02 }); };
     l.over = () => { const end = () => { this.lesson = null; this.panel.classList.remove('in'); controls.live = false; controls.clear(); after(); }; this.panel.replaceChildren(h('p', 'text', c.end)); p.players[1].figure.play?.('win_a'); this.then(2.4, end); this.skip = end; };
     this.skip = () => { l.over = () => {}; after(); };
-    camera.glide(1.6); camera.mode = 'play'; camera.jump(p.match.a[0]); controls.clear(); p.pace = 1;
+    l.slow = this.slow; camera.glide(1.6); camera.mode = 'play'; camera.jump(p.match.a[0]); controls.clear();
     this.then(1.3, () => { controls.live = true; p.hold = false; l.start(); });
   }
   private skip: () => void = () => {};
@@ -138,9 +143,12 @@ export class App {
 
   /** What there is to learn comes first. */
   begin() {
-    const s = this.stop, c = WARM[s.who]; this.sets = [0, 0];
-    if (c && !this.save.learned.includes(s.who)) this.teach(c, () => { this.save.learned.push(s.who); store(this.save); this.prepare(s); this.intro(); }); else this.intro();
+    this.settle(); const s = this.stop, c = WARM[s.who]; this.sets = [0, 0]; this.ui.close();
+    if (c && !this.save.learned.includes(s.who)) this.teach(c, () => { this.save.learned.push(s.who); store(this.save); this.swap(() => { this.prepare(s); this.intro(); }); }); else this.intro();
   }
+
+  /** The same rival again, for a new match or for the next set. */
+  private again(from0 = false) { const s = this.stop; this.ui.close(); if (from0) this.sets = [0, 0]; this.swap(() => { this.prepare(s); this.intro(); }); }
 
   private intro() {
     this.enter('intro'); this.ui.close(); const { camera, controls, mixer } = this.k, s = this.stop; void controls.lock(); this.hud(true);
@@ -198,16 +206,16 @@ export class App {
   private between(won: boolean, m: Match) {
     const [a, b] = this.sets, s = this.stop, last = a === b;
     this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? 'This set is yours' : `${s.name} takes this set`), h('div', 'big', `${m.score[0]} : ${m.score[1]}`)), h('p', '', last ? 'One set each. The next one decides.' : won ? 'One more like that.' : 'You need the next two.'),
-      this.ui.menu([{ text: last ? 'The last set' : 'Next set', go: () => { this.prepare(s); this.intro(); }, first: true }, { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
+      this.ui.menu([{ text: last ? 'The last set' : 'Next set', go: () => this.again(), first: true }, { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
   }
 
   private result(won: boolean, m: Match, gift: Power | null) {
     const s = this.stop, i = TOUR.indexOf(s), next = TOUR[i + 1], c = this.count;
-    const go = won && next ? { text: `Next: ${next.name}`, go: () => this.toCup(next), first: true } : { text: 'Once more', go: () => { this.prepare(s); this.begin(); }, first: true };
+    const go = won && next ? { text: `Next: ${next.name}`, go: () => this.toCup(next), first: true } : { text: 'Once more', go: () => this.again(true), first: true };
     this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? `You beat ${s.name}` : `${s.name} wins this one`), h('div', 'big', `${m.score[0]} : ${m.score[1]}`)),
       h('div', 'stats', h('span', '', 'Longest rally'), h('b', '', times(c.rally, 'catch', 'catches')), h('span', '', 'Heaviest ball'), h('b', '', `${c.heavy}`), h('span', '', 'Perfect catches'), h('b', '', `${c.perfect}`)),
       gift ? this.special(gift, `${s.name} gives you the ${NAMES[gift]}`, 'Three perfect catches fill it. Then press the right button while the ball is in your mitts.') : null,
-      this.ui.menu([go, ...(won && next ? [{ text: 'Once more', go: () => { this.prepare(s); this.begin(); } }] : []), { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
+      this.ui.menu([go, ...(won && next ? [{ text: 'Once more', go: () => this.again(true) }] : []), { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
   }
 
   /** A special snowball with its picture and what it does. */
@@ -216,10 +224,10 @@ export class App {
   // ---- pause and settings
 
   pause() {
-    if ((this.where !== 'match' && this.where !== 'lesson') || this.ui.open) return; const lesson = this.where === 'lesson', pace = this.play!.pace; const { controls, mixer } = this.k, p = this.play!; p.paused = true; controls.live = false; controls.clear(); controls.free(); mixer.under(0.55); this.hud(false);
-    const on = () => { this.ui.close(); mixer.under(0); this.hud(true); p.paused = false; controls.live = true; void controls.lock(); if (lesson) { p.pace = pace; return; } p.pace = this.slow * 0.12; const t0 = this.t; const up = () => { if (this.play !== p) return; const u = Math.min(1, (this.t - t0) / 0.9); p.pace = this.slow * (0.12 + 0.88 * u * u); if (u < 1) this.then(0.02, up); }; up(); };
+    if ((this.where !== 'match' && this.where !== 'lesson') || this.ui.open) return; const lesson = this.lesson; const { controls, mixer } = this.k, p = this.play!; p.paused = true; controls.live = false; controls.clear(); controls.free(); mixer.under(0.55); this.hud(false);
+    const on = () => { this.ui.close(); mixer.under(0); this.hud(true); p.paused = false; controls.live = true; void controls.lock(); if (lesson) { lesson.slow = this.slow; return; } p.pace = this.slow * 0.12; const t0 = this.t; const up = () => { if (this.play !== p) return; const u = Math.min(1, (this.t - t0) / 0.9); p.pace = this.slow * (0.12 + 0.88 * u * u); if (u < 1) this.then(0.02, up); }; up(); };
     const key = (k: string, what: string) => [h('b', '', k), h('span', '', what)];
-    this.ui.show('veil', [h('div', 'mid', h('h2', '', 'Pause'), h('div', 'two', this.ui.menu([{ text: 'Play on', go: on, first: true }, { text: 'Settings', go: () => this.settings(() => { this.ui.close(); this.pause2(on); }) }, ...(lesson ? [{ text: 'Skip the lesson', go: () => { mixer.under(0); p.paused = false; this.ui.close(); this.skip(); } }, { text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : [{ text: 'Start this match again', go: () => { mixer.under(0); this.prepare(this.stop); this.begin(); } }, { text: 'Leave the match', go: () => { mixer.under(0); this.toCup(this.stop); } }])]), h('div', 'keys', ...key('W A S D', 'run'), ...key('Mouse', 'aim'), ...key('Left button', 'press to catch, hold to swing, let go to throw'), ...key('Shift', 'slide'), ...key('Space', 'jump'), ...key('Esc', 'pause'))))], on);
+    this.ui.show('veil', [h('div', 'mid', h('h2', '', 'Pause'), h('div', 'two', this.ui.menu([{ text: 'Play on', go: on, first: true }, { text: 'Settings', go: () => this.settings(() => { this.ui.close(); this.pause2(on); }) }, ...(lesson ? [{ text: 'Skip the lesson', go: () => { mixer.under(0); p.paused = false; this.ui.close(); this.skip(); } }, { text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : [{ text: 'Start this match again', go: () => { mixer.under(0); this.again(true); } }, { text: 'Leave the match', go: () => { mixer.under(0); this.toCup(this.stop); } }])]), h('div', 'keys', ...key('W A S D', 'run'), ...key('Mouse', 'aim'), ...key('Left button', 'press to catch, hold to swing, let go to throw'), ...key('Shift', 'slide'), ...key('Space', 'jump'), ...key('Esc', 'pause'))))], on);
   }
   private pause2(on: () => void) { void on; this.ui.close(); const p = this.play!; p.paused = false; this.pause(); }
 
@@ -244,6 +252,14 @@ export class App {
     this.leave(); world.clear();
   }
 
+  /** Music follows what happens: another layer the longer the ball lives, and silence for the ball that can decide it. */
+  private tune() {
+    const x = this.k.mixer, w = this.where, m = this.play?.match; if (w === 'title' || !m) return x.score({ music_title: 1 }); if (w === 'cup' || w === 'lesson') return x.score({ music_title: w === 'cup' ? 0.75 : 0.4 });
+    if (w === 'after' && this.t > 1.2) return x.score({ music_title: this.t > 4 ? 0.6 : 0 });
+    const n = this.stop.sets > 1 ? 'music_final' : 'music_match', v = m.phase === 'rally' ? m.balls.reduce((q, b) => Math.max(q, b.value), 0) : 0, up = (a: number, b: number) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+    x.score({ [`${n}_1`]: this.hush ? 0 : 0.8, [`${n}_2`]: this.hush ? 0 : up(2, 4), [`${n}_3`]: this.hush ? 0 : up(4, 6) });
+  }
+
   // ---- every picture
 
   frame(now: number) {
@@ -251,6 +267,8 @@ export class App {
     if (!p?.paused) { this.t += dt; for (let i = 0; i < this.todo.length; i++) if (this.todo[i].at <= this.t) { const [q] = this.todo.splice(i--, 1); q.f(); } }
     if (this.where === 'title') { this.title.frame(dt); camera.update({ x: 0, y: 0, z: 0 }, 1, dt, null); world.update(dt, stage.cam.position); mixer.loop('wind_loop', 0.3); }
     else if (this.play) { this.lesson?.frame(dt); this.play.frame(now); this.fill(); const m = this.play.match, big = this.where !== 'lesson' && this.big(m); if (this.where === 'match') this.say(m.phase === 'serve' && m.server === 0 && this.served < 2 && this.t > 1.2 ? this.serveHint : null); if (big && !this.hush) this.sound.hush(); this.hush = big ? 1 : 0; this.sound.frame(m, dt, { x: stage.cam.position.x, z: stage.cam.position.z }, big); const s = world.stadium; if (s) s.board.show(m.score[0], m.score[1], m.balls.reduce((q, b) => Math.max(q, b.value), 0)); }
+    this.tune();
+    const { blow } = this; if (blow.f) { blow.v += dt / blow.T; if (blow.v >= 1) this.settle(); } else blow.v = Math.max(0, blow.v - dt / (blow.T * 1.8)); stage.u.uFade.value = blow.v;
     world.stadium?.update(dt, this.where === 'title' ? 0.05 : this.sound.heat, this.hush); mixer.frame(dt); stage.render(now / 1000, dt);
   }
 }

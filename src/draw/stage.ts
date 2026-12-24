@@ -55,8 +55,8 @@ export class Stage {
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       void main(){ vec3 c=texture2D(uCol,vUv).rgb*uExp+texture2D(uBloom,vUv).rgb*.55; vec2 e=(vUv-.5)*vec2(min(uAspect/1.6,1.),1.); c*=1.-dot(e,e)*.55;
         float g=dot(c,vec3(.25,.6,.15)); c=mix(c,g*vec3(.60,.80,1.25),uCold*.8); c*=1.+uFlash*1.4; c=film(c);
-        float l=dot(c,vec3(.2126,.7152,.0722)); c+=vec3(-.003,0.,.010)*(1.-smoothstep(0.,.35,l)); c*=1.-uFade;
-        vec3 s=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); s+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)/255.; gl_FragColor=vec4(s,dot(s,vec3(.299,.587,.114))); }`, this.u);
+        float l=dot(c,vec3(.2126,.7152,.0722)); c+=vec3(-.003,0.,.010)*(1.-smoothstep(0.,.35,l)); 
+        vec3 s=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); { float n=h(floor(gl_FragCoord.xy/3.))*.12+h(floor(gl_FragCoord.xy/14.))*.1; s=mix(s,vec3(.925,.945,.985),smoothstep(0.,1.,clamp(uFade*1.22-n,0.,1.))); } s+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)/255.; gl_FragColor=vec4(s,dot(s,vec3(.299,.587,.114))); }`, this.u);
     // A little sharpening, and smoothing where the samples of the scene were not enough.
     this.edge = pass(`varying vec2 vUv; uniform sampler2D uCol; uniform vec2 uPx;
       void main(){ vec4 m=texture2D(uCol,vUv),n=texture2D(uCol,vUv+vec2(0.,uPx.y)),s=texture2D(uCol,vUv-vec2(0.,uPx.y)),e=texture2D(uCol,vUv+vec2(uPx.x,0.)),w=texture2D(uCol,vUv-vec2(uPx.x,0.));

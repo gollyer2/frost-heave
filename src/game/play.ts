@@ -83,10 +83,13 @@ export class Play {
     m.step(i0, i1); this.t += DT;
     for (const s of [0, 1] as const) Object.assign(this.now[s], this.pose(m.a[s]));
     this.ballNow.clear(); for (const b of m.balls) this.ballNow.set(b, new THREE.Vector3(b.x, b.y, b.z));
-    for (const e of m.events) { this.show(e); this.onEvent(e, m); }
+    for (const e of m.events) this.tell(e);
     for (const s of [0, 1] as const) this.ground(m.a[s]);
     for (const b of m.balls) this.trail(b);
   }
+
+  /** Something happened: shows it and passes it on. */
+  tell(e: MatchEvent) { this.show(e); this.onEvent(e, this.match); }
 
   /** What bodies do to the snow. */
   private ground(a: Athlete) {
@@ -189,6 +192,11 @@ export class Play {
     }
     const seen = m.balls.find((b) => b.state === 'fly' && aimedAt(b) === 0) ?? m.balls.find((b) => b.state === 'fly') ?? m.balls[0], eyes = seen && this.views.get(seen) ? this.ball3.copy(this.views.get(seen)!.mesh.position) : null;
     for (const s of [0, 1] as const) this.players[s].figure.look = eyes ?? this.head[s === 0 ? 1 : 0].copy(this.players[s === 0 ? 1 : 0].figure.group.position).setY(1.4);
+    for (const s of [0, 1] as const) {
+      // Whoever the ball flies to gets ready for it.
+      const a = m.a[s], b = m.phase === 'rally' ? m.balls.find((q) => (q.state === 'fly' || q.state === 'stuck') && aimedAt(q) === s) : undefined, eta = b ? w.guide.eta(a, b, m.t + (k - 1) * DT) : null, v = b && this.views.get(b);
+      this.players[s].figure.coming = b && v && eta !== null && eta < 0.6 ? { p: v.mesh.position, r: v.mesh.scale.x, eta: Math.max(0, eta) } : null;
+    }
     for (const s of [0, 1] as const) this.players[s].figure.update(m.a[s], this.poses[s], at[s], size[s], dt);
     const me = m.a[0], held = m.held(0), top = m.balls.reduce((q, b) => Math.max(q, b.value), 0), fallen = me.fell && me.fell.stage !== 'fly' ? me : null;
     const cam = this.camera; if (cam.mode === 'play' || cam.mode === 'bank') cam.mode = fallen && fallen.fell!.stage === 'lie' ? 'bank' : 'play';
