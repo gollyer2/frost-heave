@@ -16,6 +16,10 @@ import './ui/style.css';
 const q = new URLSearchParams(location.search), box = document.querySelector<HTMLElement>('#load')!, pen = box.querySelector('canvas')!.getContext('2d')!, said = box.querySelector<HTMLElement>('.said')!;
 const wait = (ms: number) => new Promise((f) => setTimeout(f, ms)), next = () => new Promise((f) => requestAnimationFrame(f));
 
+// Nothing in here scrolls, and the page around the game (itch.io shows it in a frame) has to stay where it is as well.
+addEventListener('wheel', (e) => e.preventDefault(), { passive: false }); addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End|Space)/.test(e.code) && !(e.target instanceof HTMLInputElement)) e.preventDefault(); });
+
 // The ball grows as the game comes in, a belt for every step.
 const parts = [0, 0, 0, 0], weigh = [0.42, 0.08, 0.32, 0.18]; let shown = 0, rolling = true;
 const roll = () => { const want = parts.reduce((s, p, i) => s + p * weigh[i], 0); shown += (want - shown) * 0.09; pen.clearRect(0, 0, 440, 440); const n = Math.floor(shown * 8.99), r = 26 + shown * 150; pen.fillStyle = 'rgba(70,95,160,.16)'; pen.beginPath(); pen.ellipse(232, 226 + r * 0.98, r * 0.9, r * 0.13, 0, 0, 7); pen.fill(); paintBall(pen, 220, 220, r, Array.from({ length: Math.min(n, 6) }, (_, i) => (i % 2 ? DYES.bruno : DYES.you)), shown * 5); if (rolling) requestAnimationFrame(roll); };

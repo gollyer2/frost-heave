@@ -27,21 +27,25 @@ const { chromium } = await import('playwright-core');
 const base = join(process.env.LOCALAPPDATA, 'ms-playwright'), rev = readdirSync(base).filter((n) => /^chromium-\d+$/.test(n)).sort().pop(), wrong = [], ok = (what, yes) => { console.log(yes ? '  ok ' : ' BAD ', what); if (!yes) wrong.push(what); };
 const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win64', 'chrome.exe'), headless: true, args: ['--headless=new', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio'] });
 const page = await bro.newPage({ viewport: { width: W + 60, height: H + 80 } }), said = [];
-page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) said.push(m.text().slice(0, 300)); }); page.on('pageerror', (e) => said.push(String(e.stack ?? e).slice(0, 600)));
+// Chrome remarks on the list of permissions that itch.io gives its frame. That is none of the game's business.
+const FRAME = /Unrecognized feature|Allow attribute will take precedence/;
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !FRAME.test(m.text())) said.push(m.text().slice(0, 300)); }); page.on('pageerror', (e) => said.push(String(e.stack ?? e).slice(0, 600)));
 page.on('request', (r) => { if (!/^(http:\/\/(localhost:5301|127\.0\.0\.1:5300)|data:|blob:)/.test(r.url())) said.push('asked for ' + r.url()); });
 try {
   await page.goto('http://127.0.0.1:5300/'); const t = Date.now(); await page.click('#run'); const box = await (await page.waitForSelector('#game_drop')).boundingBox();
   let frame; for (let i = 0; i < 100 && !frame; i++) { frame = page.frames().find((f) => f.url().includes('5301')); await page.waitForTimeout(50); }
   await frame.waitForFunction(() => /Click|could not/.test(document.querySelector('#load .said')?.textContent ?? ''), null, { timeout: 60000 }); console.log(`     loaded in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  const still = async (where) => { for (const k of ['ArrowDown', 'PageDown', 'End']) await page.keyboard.press(k); await page.mouse.wheel(0, 400); await page.waitForTimeout(400); ok(`the page around it does not scroll: ${where}`, (await page.evaluate(() => scrollY)) === 0); };
   const at = (x, y) => [box.x + x * box.width, box.y + y * box.height], shot = async (n) => { mkdirSync('shots/frame', { recursive: true }); await page.screenshot({ path: `shots/frame/${n}.jpg`, type: 'jpeg', quality: 88 }); };
   await page.mouse.click(...at(0.5, 0.5)); await page.waitForTimeout(4200); await shot('1_title');
   ok('the title shows its menu', await frame.evaluate(() => /Play/.test(document.body.innerText)));
   ok('the game has the keyboard', await frame.evaluate(() => document.hasFocus()));
+  await still('title'); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(200);
   await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await shot('2_opening'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await page.mouse.click(...at(0.5, 0.5)); await page.waitForTimeout(2500); await shot('3_lesson');
   ok('the lesson has begun', await frame.evaluate(() => /Feet first|ring|Behind the house/.test(document.body.innerText)));
   ok('the mouse is taken by the game', await frame.evaluate(() => !!document.pointerLockElement));
-  await page.keyboard.press('ArrowDown'); await page.mouse.wheel(0, 400); await page.waitForTimeout(300); ok('the page around it does not scroll', (await page.evaluate(() => scrollY)) === 0);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(900); await shot('4_pause'); ok('Esc brings the pause', await frame.evaluate(() => /Go on|Resume|Pause|Settings/i.test(document.body.innerText)));
+  await still('lesson');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(900); await shot('4_pause'); ok('Esc brings the pause', await frame.evaluate(() => /Go on|Resume|Pause|Settings/i.test(document.body.innerText))); await still('pause');
   ok('something is saved', await frame.evaluate(() => { try { return Object.keys(localStorage).length > 0; } catch { return false; } }));
 } catch (e) { ok('plays through: ' + String(e.message ?? e).slice(0, 400), false); }
 ok('no missing files' + (lost.length ? ': ' + [...new Set(lost)].join(', ') : ''), !lost.length); ok('no errors' + (said.length ? ':\n       ' + [...new Set(said)].join('\n       ') : ''), !said.length);
