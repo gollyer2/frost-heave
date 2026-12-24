@@ -42,7 +42,11 @@ export class MatchSound {
       this.heat = Math.min(1, this.heat + (e.why === 'past' ? 0.1 : 0.3)); if (!this.alone && (e.why !== 'past' || e.value > 4)) x.play('cheer', { v: 0.35 + e.value * 0.05, delay: 0.12, wet: 0.2, dull: 9000 });
     } else if (e.t === 'fall') x.play('bank', { x: e.x, z: e.z, v: 1.3, wet: 0.15 });
     else if (e.t === 'ready') { if (e.side === 0) x.play('ready', { v: 0.8, wet: 0.2 }); }
-    else if (e.t === 'power') x.play(e.power === 'crystal' ? 'crystal' : e.power === 'echo' ? 'echo' : 'time_stop', { ...at, v: 1, rate: e.power === 'time' ? 1.12 : 1, wet: 0.3 });
+    else if (e.t === 'armed') { if (e.side === 0) x.play('ready', { v: 0.55, rate: 1.26, wet: 0.2, spread: 0 }); }
+    // The snow that an avalanche brings down, a clock that stops, a voice from the mountain, ice.
+    else if (e.t === 'power') { if (e.power === 'avalanche') { x.play('bank', { ...at, v: 0.75, rate: 1.25, wet: 0.2 }); x.play('pack', { ...at, v: 1, rate: 0.8 }); } else x.play(e.power === 'crystal' ? 'crystal' : e.power === 'echo' ? 'echo' : 'time_stop', { ...at, v: 1, rate: e.power === 'time' ? 1.12 : 1, wet: 0.3 }); }
+    // With every point it gains it sounds a step deeper and louder.
+    else if (e.t === 'grow') x.play('bounce', { x: e.x, z: e.z, v: 0.7 + e.value * 0.06, rate: 1.15 - e.value * 0.045, gap: 0, wet: 0.15 });
     else if (e.t === 'halt') { this.stops = false; x.play('time_tick', { x: e.x, z: e.z, v: 1.1, spread: 0, delay: 0.02 }); }
     else if (e.t === 'tick') x.play('time_tick', { x: e.x, z: e.z, v: 1.25, spread: 0 });
     else if (e.t === 'go') x.play('time_go', { x: e.x, z: e.z, v: 1.3, wet: 0.2, spread: 0 });
