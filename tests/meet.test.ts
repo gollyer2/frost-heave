@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Kind } from '../src/sim/ball.ts';
+import { launch, type Kind } from '../src/sim/ball.ts';
 import { forecast } from '../src/sim/forecast.ts';
-import { dash, meet } from '../src/sim/meet.ts';
-import { COURT, radius } from '../src/sim/tune.ts';
+import { noInput } from '../src/sim/athlete.ts';
+import { dash, hangs, meet } from '../src/sim/meet.ts';
+import { COURT, DT, radius } from '../src/sim/tune.ts';
 import { find, incoming, play } from './help.ts';
 
 // The circle on the snow must tell the truth: stand anywhere in it with open mitts, and the ball is yours when the ring closes.
@@ -32,11 +33,13 @@ test('a lob over your head keeps its circle where it comes down', () => {
   let last = 0; play(m, 1.2, {}, {}, (t) => { if (b.state === 'fly' && b.y > 2.4 && b.vy < 0) { const p = meet(m.a[0], b, way, Math.round(t * 120)); assert.ok(p); last = p.z; } }); assert.ok(Math.abs(last - q.z) < 0.1);
 });
 
-test('a crystal passes you more than once: the circle always shows the next time', () => {
-  const { m, b } = incoming({ value: 3, aim: 1.6 }); b.power = 'crystal'; const way = forecast(b, 3), a = m.a[0]; a.x = -3; a.z = 6;
-  const first = way.findIndex((p) => p.z > 6) / 120, second = way.findIndex((p, k) => k > first * 120 + 5 && p.z < 6) / 120; assert.ok(first > 0.3 && second > first + 0.2, `${first} ${second}`);
-  const q = meet(a, b, way, 0)!; assert.ok(Math.abs(q.eta - first) < 0.12, `it comes in ${first.toFixed(2)} s, the circle says ${q.eta.toFixed(2)}`);
-  const late = Math.round((first + 0.1) * 120), r = meet(a, b, way, late)!; assert.ok(r, 'no circle for the way back'); assert.ok(Math.abs(r.eta - (second - late / 120)) < 0.2, `it is back in ${(second - late / 120).toFixed(2)} s, the circle says ${r.eta.toFixed(2)}`);
+test('ice that comes back from behind has no circle: nobody can catch it there', () => {
+  const { m, b } = incoming({ value: 3, aim: 2.6 }); b.power = 'crystal'; const way = forecast(b), a = m.a[0]; a.x = -3; assert.ok(meet(a, b, way, 0), 'no circle on its way there');
+  let back = 0; play(m, 2, {}, {}, () => { if (b.banks && b.state === 'fly') { back++; assert.equal(meet(a, b, forecast(b), 0), null); } }); assert.ok(back > 20, `${back}`);
+});
+
+test('the circle is as wide as your mitts will reach, also round a ball that grows on its way', () => {
+  const { m, b } = incoming({ value: 2, aim: 1 }); b.power = 'avalanche'; const q = meet(m.a[0], b, forecast(b), 0)!; assert.ok(Math.abs(q.r - radius(5)) < 1e-9, `${q.r}`);
 });
 
 test('almost too late to run there: the dashed circle comes, and then a slide with open mitts gets the ball', () => {
@@ -52,4 +55,26 @@ test('almost too late to run there: the dashed circle comes, and then a slide wi
 test('no dashed circle for a ball that is too high for a slide, or while you stand well', () => {
   const lob = incoming({ value: 3, kind: 'lob', aim: 4 }), l = meet(lob.m.a[0], lob.b, forecast(lob.b), 0); assert.ok(!l || l.y <= 1.2 || !dash(lob.m.a[0], lob.b, l));
   const near = incoming({ value: 3, aim: 0.8 }), way = forecast(near.b); play(near.m, 0.8, {}, {}, (t) => { const q = near.b.state === 'fly' && meet(near.m.a[0], near.b, way, Math.round(t * 120)); assert.ok(!q || !dash(near.m.a[0], near.b, q)); });
+});
+
+// ---- a Time Snowball that hangs
+
+/** A Time Snowball on its way to you, and somebody who stands `off` metres beside the place where it will hang. */
+const hanging = (kind: Kind, value: number, off = 0) => {
+  const { m, b } = incoming({ kind, value, z: 6, y: kind === 'lob' ? 2 : kind === 'skim' ? 0.3 : 1.05 }); b.power = 'time'; launch(b, kind, 0, 6, b.speed); const h = hangs(b); m.a[0].x = b.x + off; m.a[0].z = COURT.line; let got = false;
+  for (let t = 0; t < 3 && !got; t += DT) { const w = m.balls[0]?.wait ?? 0; m.step({ ...noInput(0), down: w > 0, press: w > 0 && w < 0.4 && w + DT >= 0.4 }, noInput(1)); got = w > 1.5 * DT && m.events.some((e) => e.t === 'catch' && e.side === 0); // while it hangs, not when it comes past
+    if (m.events.some((e) => e.t === 'go')) break; }
+  return { h, got };
+};
+test('the front circle shows how near you have to stand to a hanging ball', () => {
+  for (const [kind, value] of [['drive', 1], ['drive', 7], ['lob', 4], ['skim', 2], ['skim', 8]] as const) {
+    const { h } = hanging(kind, value); assert.ok(h, kind); const reach = Math.sqrt(h.reach ** 2 - (COURT.line - h.z) ** 2);
+    assert.ok(hanging(kind, value, reach - 0.06).got, `${kind} ${value}: standing inside of it is near enough`); assert.ok(!hanging(kind, value, reach + 0.06).got, `${kind} ${value}: standing outside is too far`);
+  }
+});
+test('there is no front circle under a ball that hangs above everybody', () => {
+  const { b } = incoming({}); b.power = 'time'; b.wait = 0.5; assert.ok(hangs(b)); b.y = 3; assert.equal(hangs(b), null);
+});
+test('and none for a ball that does not hang, or has already flown on', () => {
+  const { b } = incoming({}); assert.equal(hangs(b), null); b.power = 'time'; assert.ok(hangs(b)); b.rush = 1.6; assert.equal(hangs(b), null);
 });

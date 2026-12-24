@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Input } from '../src/sim/athlete.ts';
 import type { Match } from '../src/sim/match.ts';
-import { AIM, COURT, pushOf } from '../src/sim/tune.ts';
+import { AIM, COURT, POWER, pushOf } from '../src/sim/tune.ts';
 import { count, find, incoming, play } from './help.ts';
 
 // The player decides, the ball obeys: the same aim gives the same throw, every time.
@@ -95,7 +95,7 @@ test('only what touches the body is a hit: open mitts beside a ball do not make 
 
 test('whoever holds on takes the echo in with the ball', () => {
   const { m, b, arrives } = incoming({ value: 3 }); b.power = 'echo'; m.shadow(b);
-  const log = play(m, arrives + 0.9, { hold: [[arrives - 0.3, 9]] }), e = find(log, 'merge'); assert.ok(e, 'the echo did not melt in'); assert.equal(e.value, 5); assert.equal(count(log, 'point'), 0);
+  const log = play(m, arrives + POWER.echo + 0.3, { hold: [[arrives - 0.3, 9]] }), e = find(log, 'merge'); assert.ok(e, 'the echo did not melt in'); assert.equal(e.value, 5); assert.equal(count(log, 'point'), 0);
 });
 
 test('no ball is so heavy that catching it in the middle of your half costs you the rally', () => {

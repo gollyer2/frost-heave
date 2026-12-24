@@ -11,9 +11,11 @@ export interface Input {
   lean: number;
   down: boolean; press: boolean; release: boolean;
   slide: boolean; jump: boolean; special: boolean;
+  /** Which of your special snowballs comes next: 1 for the first, 0 for no change. */
+  pick: number;
 }
 
-export const noInput = (s: Side): Input => ({ mx: 0, mz: 0, ax: 0, az: s === 0 ? -6 : 6, lean: 0, down: false, press: false, release: false, slide: false, jump: false, special: false });
+export const noInput = (s: Side): Input => ({ mx: 0, mz: 0, ax: 0, az: s === 0 ? -6 : 6, lean: 0, down: false, press: false, release: false, slide: false, jump: false, special: false, pick: 0 });
 
 /** A throw as it was in the moment you let go. Whatever you do after that changes nothing. */
 export interface Sent {
@@ -64,14 +66,16 @@ export interface Athlete {
   push: number; pushT: number; pushAll: number;
   swing: Swing | null;
   fell: Fall | null;
-  /** Perfect catches saved up for a special ball. */
-  perfects: number;
+  /** Parts of a special snowball saved up by catching. */
+  charge: number;
+  /** The button for it is pressed: the next ball in the mitts turns special. */
+  armed: boolean;
   /** Leaning to one side along x, with a ball in the mitts. */
   lean: number;
 }
 
 export function newAthlete(side: Side): Athlete {
-  return { side, x: 0, y: 0, z: side === 0 ? 6 : -6, vx: 0, vy: 0, vz: 0, slide: -1, slideX: 0, slideZ: 0, slideWait: 0, lastX: side === 0 ? 1 : -1, lastZ: 0, hands: 'free', handsT: 0, push: 0, pushT: 0, pushAll: 0, swing: null, fell: null, perfects: 0, lean: 0 };
+  return { side, x: 0, y: 0, z: side === 0 ? 6 : -6, vx: 0, vy: 0, vz: 0, slide: -1, slideX: 0, slideZ: 0, slideWait: 0, lastX: side === 0 ? 1 : -1, lastZ: 0, hands: 'free', handsT: 0, push: 0, pushT: 0, pushAll: 0, swing: null, fell: null, charge: 0, armed: false, lean: 0 };
 }
 
 export type MoveEvent = { t: 'slide' | 'jump' | 'land' | 'climb'; side: Side } | { t: 'fall'; side: Side; x: number; y: number; z: number; speed: number };

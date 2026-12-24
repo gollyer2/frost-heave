@@ -58,7 +58,7 @@ export class Lesson {
   frame(dt: number) {
     if (this.play.paused) return; this.t += dt; const m = this.play.match, k = this.task, me = m.a[0]; if (!k) return;
     this.hold(m); if (k.waits && this.n > 0 && !this.waited) { this.waited = true; this.tell(); }
-    if (k.charged) { m.powers[0] = [k.charged]; if (me.perfects < POWER.need) me.perfects = POWER.need; }
+    if (k.charged) { m.powers[0] = [k.charged]; if (me.charge < POWER.need) me.charge = POWER.need; }
     if (this.coach.rest && this.t > this.read && this.cool < 0) this.coach.rest = false;
     if (k.spots && this.cool < 0) { const s = k.spots[this.n]; if (s && Math.hypot(me.x - s[0], me.z - s[1]) < 0.75) { this.count(true); this.play.world.guide.spot(k.spots[this.n] ?? null); } }
     if (this.cool >= 0 && this.t > this.cool) {

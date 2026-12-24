@@ -8,7 +8,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...ki
   const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k) e.append(k); return e;
 }
 
-export interface Item { text: string; go: () => void; note?: string; off?: boolean; first?: boolean; cls?: string; on?: () => void }
+export interface Item { text: string; go: () => void; note?: string | Node; off?: boolean; first?: boolean; cls?: string; on?: () => void }
 
 /** Everything that lies over the picture: menus, words, hints. Arrow keys, Enter and Escape work wherever the mouse does. */
 export class Ui {

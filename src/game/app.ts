@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Coach } from '../ai/coach.ts';
 import { Partner, Still } from '../ai/home.ts';
 import { Rival } from '../ai/rival.ts';
-import { easier, STYLES, type Style } from '../ai/styles.ts';
+import { atLevel, LEVELS, STYLES, type Level, type Style } from '../ai/styles.ts';
 import type { AthleteView, Cast } from '../draw/athlete.ts';
 import { DYES, dyeOf, type Who } from '../draw/dyes.ts';
 import type { QualityName, Stage } from '../draw/stage.ts';
@@ -11,7 +11,7 @@ import { Winters } from '../draw/winters.ts';
 import type { World } from '../draw/world.ts';
 import { brush, dyed, forget, soon } from '../draw/yarn.ts';
 import { newAthlete, noInput } from '../sim/athlete.ts';
-import { newBall, type Ball, type Power } from '../sim/ball.ts';
+import { newBall, POWERS, type Ball, type Power } from '../sim/ball.ts';
 import type { Match, MatchEvent, Why } from '../sim/match.ts';
 import { Tape, type Reel } from '../sim/tape.ts';
 import { COURT, POWER } from '../sim/tune.ts';
@@ -23,7 +23,7 @@ import { Again } from './again.ts';
 import type { Camera, Shot } from './camera.ts';
 import type { Controls } from './input.ts';
 import { Lesson, type Board } from './lesson.ts';
-import { FIRST, NAMES, WARM, type Course } from './lessons.ts';
+import { FIRST, HOW, NAMES, WARM, type Course } from './lessons.ts';
 import { Play } from './play.ts';
 import { better, load, store, type Settings, type Won } from './save.ts';
 import { TOUR, type Stop } from './tour.ts';
@@ -31,7 +31,10 @@ import { TOUR, type Stop } from './tour.ts';
 export interface Kit { stage: Stage; world: World; camera: Camera; controls: Controls; cast: Cast; mixer: Mixer }
 const PICTURES: Partial<Record<Power, string>> = {};
 const WHY = { hit: 'Hit', past: 'Past', buried: 'Buried', crumbled: 'Crumbled' } as const;
-const ABOUT: Record<Power, string> = { time: 'Stops in the air, ticks twice, then flies on twice as fast.', echo: 'The same throw comes again a moment later. The second one counts half.', crystal: 'Bounces off the snowbanks too. Counts only when it hits, but then in full.' };
+const ABOUT: Record<Power, string> = {
+  avalanche: 'Gains three points on its way, faster and faster, and shoves whoever catches it far back.', time: 'Stops over the line and ticks twice. Aim again meanwhile: it flies on much faster, to where you point by then.',
+  echo: 'The same throw comes again 1.1 seconds later, to where you point by then. It counts just as much.', crystal: 'Fast ice, however light it is. Once it is past them, it comes back from behind.',
+};
 const ODA = TOUR[TOUR.length - 1];
 /** What a match is remembered by: what was good, and what most points were lost to. */
 const blank = () => ({ rally: 0, heavy: 0, perfect: 0, early: 0, late: 0, past: 0, buried: 0, crumbled: 0, /** Throws the rival saw, and of how many they knew where they would go. */ saw: 0, knew: 0 });
@@ -59,7 +62,7 @@ export class App {
   private shout = h('div', 'shout'); private under = h('div', 'under'); private mark = h('div', 'mark', this.shout, this.under); private spots: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private splashes = 0; private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
   /** Something that goes on in every picture of a planned scene. */
   private each: ((dt: number) => void) | null = null; /** The last ball of a match, once more. */ private film: { g: Again; t: number; end: () => void } | null = null; private served = 0; /** Balls caught, and thrown again after a catch, since the game was opened. */ private gotten = 0; private sent = 0; /** Balls caught in a slide, and when the last one flew past that was too far to run to. */ private slid = 0; private wide = -9; private told = 0; private todo: { at: number; f: () => void }[] = [];
-  private rally = 0; private count = blank(); /** Matches lost to the same rival, one after the other. */ private lost = 0; /** How the last point was won. */ private why: Why = 'hit'; private missed = -9; private sets: [number, number] = [0, 0];
+  private rally = 0; private count = blank(); /** The weakest rivals this match was played against, and how many specials you have thrown since the game was opened. */ private level: Level = 1; private used = 0; /** Matches lost to the same rival, one after the other. */ private lost = 0; /** How the last point was won. */ private why: Why = 'hit'; private missed = -9; private sets: [number, number] = [0, 0];
 
   constructor(k: Kit) {
     this.k = k; this.sound = new MatchSound(k.mixer); this.title = new Title(k.world, k.cast); this.winters = new Winters(k.world, k.cast); const { ui, title, controls } = this.all();
@@ -88,7 +91,7 @@ export class App {
   private enter(w: App['where']) { this.where = w; this.t = 0; this.todo.length = 0; this.each = null; this.tell(''); this.tally.classList.toggle('in', w === 'rally'); if (w !== 'lesson') { this.lesson = null; this.panel.classList.remove('in'); this.k.world.guide.spot(null); } }
 
   apply() {
-    const s = this.save.set, { mixer, controls, stage, camera } = this.k; mixer.vol.fx = s.sound; mixer.vol.music = s.music; controls.sense = s.sense; camera.shaky = s.shake; this.slow = s.pace; if (this.lesson) this.lesson.slow = s.pace; else if (this.play) { this.play.pace = s.pace; if (this.where === 'match') (this.play.players[1].brain as Rival).style = this.style(this.stop); }
+    const s = this.save.set, { mixer, controls, stage, camera } = this.k; mixer.vol.fx = s.sound; mixer.vol.music = s.music; controls.sense = s.sense; camera.shaky = s.shake; this.slow = s.pace; if (this.lesson) this.lesson.slow = s.pace; else if (this.play) { this.play.pace = s.pace; if (this.where === 'match' || this.where === 'cup') { const st = this.style(this.stop); (this.play.players[1].brain as Rival).style = st; this.play.match.powers[1] = st.powers ?? []; this.level = this.where === 'cup' ? s.level : (Math.min(this.level, s.level) as Level); } }
     if (s.quality === 'auto') stage.watch = true; else { stage.watch = false; stage.set(s.quality); }
     store(this.save);
   }
@@ -110,33 +113,37 @@ export class App {
   private open(i: number) { return i === 0 || !!this.save.won[TOUR[i - 1].who]; }
 
   toCup(at?: Stop) {
-    const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.settle(); this.enter('cup'); this.hud(false);
+    const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.settle(); this.enter('cup'); this.sets = [0, 0]; this.hud(false);
     const about = h('div', 'about'); let fresh = true;
     const show = (s: Stop) => {
       if (this.stop !== s) this.lost = 0;
       if (this.stop !== s || !this.play || fresh) { fresh = false; this.stop = s; this.swap(() => { this.prepare(s); this.face(); }); }
-      const w = this.save.won[s.who]; about.style.setProperty('--them', DYES[s.who]); about.replaceChildren(h('p', '', h('b', '', s.is)), h('p', '', `${s.tip} ${s.beat}`), h('p', 'soft', w ? `You won ${w.score[0]} : ${w.score[1]}${w.easy ? ' on easy' : ''}. Longest rally: ${w.rally}.` : s.sets > 1 ? 'The final. Best of three.' : `First to ${s.target}.`));
+      const w = this.save.won[s.who]; about.style.setProperty('--them', DYES[s.who]); about.replaceChildren(h('p', '', h('b', '', s.is)), h('p', '', `${s.tip} ${s.beat}`), h('p', 'soft', w ? `You won ${w.score[0]} : ${w.score[1]} on ${LEVELS[w.level]}. Longest rally: ${w.rally}.` : s.sets > 1 ? 'The final. Best of three.' : `First to ${s.target}.`));
     };
-    const home = !!this.save.won.oda && this.save.hers === null, list = this.ui.menu([...(home ? [{ text: 'Go home', first: true, go: () => this.home() }] : []), ...TOUR.map((s, i) => { const w = this.save.won[s.who]; return { text: s.name, note: w ? `${w.score[0]} : ${w.score[1]}` : this.open(i) ? '' : ' ', off: !this.open(i), first: s === pick && !home, cls: 'who', go: () => { show(s); this.begin(); }, on: () => show(s) }; })]);
-    const have = TOUR.filter((s) => s.gives && this.save.won[s.who]).map((s) => s.gives!), bag = h('div', 'bag');
-    const pack = () => { const now = this.own()[0]; bag.replaceChildren(h('span', 'soft', 'You carry'), ...have.map((p) => { const b = this.ui.button({ text: '', go: () => { this.save.power = p; store(this.save); if (this.play) this.play.match.powers[0] = [p]; pack(); } }), im = h('img'); im.src = PICTURES[p] ??= specialPicture(p); im.alt = NAMES[p]; b.replaceChildren(im); b.classList.toggle('on', p === now); return b; }), h('p', '', h('b', '', NAMES[now]), ` ${ABOUT[now]}`)); };
-    if (have.length) pack();
-    this.ui.show('cup sheet', [h('div', 'in-sheet', h('h2', '', 'Midwinter Cup'), list, about, have.length ? bag : null)], () => this.toTitle(true));
+    const home = !!this.save.won.oda && this.save.hers === null, list = this.ui.menu([...(home ? [{ text: 'Go home', first: true, go: () => this.home() }] : []), ...TOUR.map((s, i) => { const w = this.save.won[s.who]; return { text: s.name, note: this.open(i) ? h('span', 'days', ...LEVELS.map((t, k) => { const d = h('i', w && k <= w.level ? 'on' : ''); d.title = w && k <= w.level ? `Beaten on ${t}` : `Not beaten on ${t}`; return d; })) : ' ', off: !this.open(i), first: s === pick && !home, cls: 'who', go: () => { show(s); this.begin(); }, on: () => show(s) }; })]);
+    // How strong everybody is today.
+    const days = h('div', 'pick levels', ...LEVELS.map((text, k) => this.ui.button({ text, go: () => { this.save.set.level = k as Level; this.apply(); mark(); } }))), mark = () => [...days.children].forEach((b, k) => b.classList.toggle('on', k === this.save.set.level)); mark();
+    // What you carry: all of it. The one you choose comes first.
+    const own = this.own(), said = h('p'), tell = (p: Power) => said.replaceChildren(h('b', '', `${NAMES[p]}.`), ` ${ABOUT[p]}`), first = () => own[this.first_(own)];
+    const balls = own.map((p, k) => { const b = this.ui.button({ text: '', on: () => tell(p), go: () => { this.save.power = p; store(this.save); if (this.play) this.play.match.chosen[0] = k; this.k.controls.picked = k; lit(); } }), im = h('img'); im.src = PICTURES[p] ??= specialPicture(p); im.alt = NAMES[p]; b.replaceChildren(im, ...(own.length > 1 ? [h('kbd', '', `${k + 1}`)] : [])); b.addEventListener('mouseleave', () => tell(first())); b.addEventListener('blur', () => tell(first())); return b; }), lit = () => balls.forEach((b, k) => b.classList.toggle('on', own[k] === first())); lit(); tell(first());
+    this.ui.show('cup sheet', [h('div', 'in-sheet', h('h2', '', 'Midwinter Cup'), days, list, about, h('div', 'bag', ...balls, said, h('p', 'soft', HOW, own.length > 1 ? ' Number keys or the wheel choose which one.' : '')))], () => this.toTitle(true));
     show(pick);
   }
 
   /** The rival, face to face. */
   private face() { this.k.camera.show([-1.05, 1.42, -2.75, -0.95, 1.02, -6, 36], [-0.95, 1.36, -2.95, -0.95, 1.02, -6, 36], 5); this.play!.players[1].figure.play?.('stand', true); }
 
-  /** The special snowball you carry: one of those you have won. */
-  private own(): Power[] { const all = TOUR.filter((s) => s.gives && this.save.won[s.who]).map((s) => s.gives!); return all.length ? [this.save.power && all.includes(this.save.power) ? this.save.power : all[all.length - 1]] : []; }
+  /** The special snowballs you carry: Oda's, and those you have won. */
+  private own(): Power[] { return ['avalanche', ...TOUR.filter((s) => s.gives && this.save.won[s.who]).map((s) => s.gives!)]; }
+  /** Which of them comes first: the one you chose, or else the newest. */
+  private first_(own: Power[]) { const k = own.indexOf(this.save.power!); return k < 0 ? own.length - 1 : k; }
 
-  private style(s: Stop): Style { return this.save.set.easy ? easier(STYLES[s.who]) : STYLES[s.who]; }
+  private style(s: Stop): Style { return atLevel(STYLES[s.who], this.save.set.level); }
 
   private prepare(s: Stop, yard = false, keep = false) {
     const { world, cast, camera, controls } = this.k; this.leave(); this.stop = s; if (!keep) { world.clear(); this.winters.reset(); } if (yard) { this.winters.row(); if (this.save.hers !== null) this.winters.hers(this.save.hers); } this.sound.alone = yard; world.yard?.away(); world.go(yard ? 'yard' : 'lake'); const you = cast.get('you', dyeOf('you')), them = cast.get(s.who, dyeOf(s.who));
     const p = (this.play = new Play(world, camera, controls, [{ figure: you, dye: dyeOf('you'), brain: null }, { figure: them, dye: dyeOf(s.who), brain: new Rival(1, this.style(s), Math.floor(Math.random() * 1e6)) }], { first: 0, target: s.target })); world.mood(yard ? 'dawn' : s.mood);
-    p.match.powers = [this.own(), (STYLES[s.who] as Style).powers ?? []];
+    const own = this.own(), begun = this.sets[0] + this.sets[1] > 0; p.match.powers = [own, this.style(s).powers ?? []]; p.match.chosen[0] = controls.picked = this.first_(own); controls.picks = own.length; this.level = (begun ? Math.min(this.level, this.save.set.level) : this.save.set.level) as Level;
     forget(DYES.you, DYES[s.who]); soon(s.name, NAME(s.who)); if (!yard) for (let i = 1; i <= 9; i++) for (const w of ['you', s.who] as Who[]) soon(`+${i}`, NUMBER(w));
     p.hold = true; p.pace = this.slow; p.tape = yard ? null : new Tape(); p.onEvent = (e, m) => this.event(e, m); p.onStep = (_, x, z, v) => this.sound.step(x, z, v); world.stadium?.dyes(dyeOf('you'), dyeOf(s.who)); this.rally = 0; if (!this.sets[0] && !this.sets[1]) this.count = blank(); controls.clear(); this.wide = -9; world.guide.stretch = false;
   }
@@ -168,7 +175,7 @@ export class App {
 
   private teach(c: Course, after: () => void) {
     this.enter('lesson'); this.ui.close(); const { camera, controls } = this.k, p = this.play!, coach = new Coach(1, Math.floor(Math.random() * 1e6)); this.hud(true); void controls.lock();
-    p.players[1].brain = coach; p.match.target = 1e9; if (c === FIRST) { p.match.powers = [[], []]; p.match.sure[1] = this.save.hers === null; } const l = (this.lesson = new Lesson(p, coach, c)); p.onEvent = (e, m) => { this.sound.event(e, m); l.event(e, m); };
+    p.players[1].brain = coach; p.match.target = 1e9; p.match.chosen[0] = controls.picks = 0; if (c === FIRST) { p.match.powers = [[], []]; p.match.sure[1] = this.save.hers === null; } const l = (this.lesson = new Lesson(p, coach, c)); p.onEvent = (e, m) => { this.sound.event(e, m); l.event(e, m); };
     l.show = (b) => this.exercise(c, b); l.note = (text, good) => { this.noted.textContent = text; this.noted.className = `note ${good ? 'good' : ''}`; void this.noted.offsetWidth; this.noted.classList.add('in'); if (good) this.k.mixer.play('plate', { v: 0.5, spread: 0.02 }); };
     l.over = () => { const end = () => { this.lesson = null; this.panel.classList.remove('in'); controls.live = false; controls.clear(); after(); }; this.panel.replaceChildren(h('p', 'text', c.end)); p.players[1].figure.play?.('win_a'); this.then(2.4, end); this.skip = end; };
     this.skip = () => { l.over = () => {}; after(); };
@@ -229,6 +236,8 @@ export class App {
       const half = (e.why === 'past' || e.why === 'crumbled') && e.value > 1, them = m.a[1]; this.splash(`+${e.points}`, `${WHY[e.why]}${half ? `,\nhalf of ${e.value}` : ''}`, who, 1.6, them.fell?.x1 ?? (mine && e.why === 'past' ? e.x : them.x));
       const f = play!.players[mine ? 0 : 1].figure; this.then(0.55, () => { if (this.where !== 'title') f.play?.(Math.random() < 0.5 && f.has?.('win_b') ? 'win_b' : 'win_a'); });
     }
+    // Whoever turns a ball special says so, in snow on the bank.
+    if (e.t === 'power') { if (e.side === 0) { this.used++; this.save.power = e.power; } this.splash('', NAMES[e.power], e.side === 0 ? 'you' : this.stop.who, 1.3, m.a[1].x); }
     if (e.t === 'over') this.over(e.side === 0);
   }
 
@@ -246,13 +255,16 @@ export class App {
     this.mark.style.transform = `translate(${(Math.max(-0.76, Math.min(0.76, v.x)) + 1) * 50}vw, ${(1 - Math.max(-0.6, Math.min(0.72, v.y))) * 50}vh)`;
   }
 
-  /** The snowball you carry and how full its charge is. Shown only once you have one. */
+  /** The special that comes next: how full its charge is, when it works and what to press. Always in the same place, near where you look. */
   private fill() {
-    const p = this.play, own = p?.match.powers[0][0], a = p?.match.a[0], n = a?.perfects ?? 0, held = p?.match.held(0), full = n >= POWER.need, now = own && (this.where === 'match' || this.where === 'lesson') && this.ui.hud.style.display !== 'none' ? `${own}${n}${full && held?.state === 'held' && !held.power}` : '';
-    if (now === this.charged) return; const was = this.charged; this.charged = now; this.charge.classList.toggle('in', !!now); if (!now || !own) return;
-    this.charge.classList.toggle('full', full); this.charge.classList.toggle('use', now.endsWith('true'));
-    const im = h('img'); im.src = PICTURES[own] ??= specialPicture(own); im.alt = NAMES[own];
-    this.charge.replaceChildren(h('div', 'three', ...[0, 1, 2].map((i) => h('i', i < n ? 'dot on' : 'dot'))), im, pic('right')); if (was && full && !was.includes('3')) { this.charge.classList.remove('pop'); void this.charge.offsetWidth; this.charge.classList.add('pop'); }
+    const p = this.play, m = p?.match, own = m?.powers[0] ?? [], on = !!m && own.length > 0 && m.phase !== 'over' && (this.where === 'match' || this.where === 'lesson') && this.ui.hud.style.display !== 'none', a = m?.a[0], held = m?.held(0), waits = m?.balls.find((b) => b.by === 0 && b.wait > 0);
+    const at = Math.min(m?.chosen[0] ?? 0, own.length - 1), n = a?.charge ?? 0, now = !on ? '' : waits ? 'again' : held?.power ? 'mitts' : a!.armed ? 'armed' : n >= POWER.need ? (held ? 'use' : 'ready') : 'fill', which = waits ? waits.power ?? 'echo' : held?.power ?? own[at], new_ = this.used < 3, key = on ? `${now} ${which} ${n} ${at} ${own.length} ${new_}` : '';
+    if (key === this.charged) return; const was = this.charged; this.charged = key; this.charge.classList.toggle('in', on); if (!on) return;
+    const im = h('img'), again = which === 'time' || which === 'echo'; im.src = PICTURES[which] ??= specialPicture(which); im.alt = '';
+    // The first few times it says what to do; later the pictures are enough.
+    const words = { fill: this.used ? [] : [h('span', '', 'Every catch fills a dot, a perfect one two.')], ready: [pic('right'), h('span', '', new_ ? 'Right button: your next throw.' : '')], use: [pic('right'), h('span', '', new_ ? 'Right button: this throw.' : '')], armed: [h('span', '', 'Your next ball turns into it.')], mitts: [h('span', '', again ? 'Throw it, then aim again.' : 'Throw it.')], again: [pic('move'), h('span', '', 'Aim again!')] }[now as 'fill'];
+    this.charge.className = `charge in ${now}`; this.charge.replaceChildren(h('div', 'ball', im, h('div', 'three', ...[0, 1, 2].map((i) => h('i', i < n ? 'dot on' : 'dot')))), h('div', 'words', h('b', '', NAMES[which]), h('div', 'do', ...words), own.length > 1 ? h('div', 'which', ...own.map((q, i) => { const e = h('span', i === at ? 'on' : ''), k = h('img'); k.src = PICTURES[q] ??= specialPicture(q); k.alt = NAMES[q]; e.append(k, h('kbd', '', `${i + 1}`)); return e; })) : null));
+    if (was && /^(ready|use)/.test(now) && /^fill/.test(was)) { void this.charge.offsetWidth; this.charge.classList.add('pop'); }
   }
 
   /** A word for whoever has not done it yet. */
@@ -267,7 +279,7 @@ export class App {
   private over(won: boolean) {
     const { controls, camera, mixer } = this.k, p = this.play!, m = p.match, s = this.stop, last = p.tape && this.why !== 'crumbled' ? p.tape.last() : null; this.enter('after'); this.missed = -9; controls.live = false; controls.clear(); this.say(null); this.then(1.45, () => this.under.classList.remove('in')); this.sets[won ? 0 : 1]++; const mind = p.players[1].brain as Rival | null; if (mind) { this.count.saw += mind.saw; this.count.knew += mind.knew; } const done = Math.max(...this.sets) >= s.sets, gift = won && done && s.gives && !this.save.won[s.who] ? s.gives : null; if (gift) this.save.power = gift;
     if (done) this.lost = won ? 0 : this.lost + 1;
-    if (!done) { /* the next set decides */ } else if (won) { const w: Won = { score: [...(s.sets > 1 ? this.sets : m.score)], rally: this.count.rally, ...(this.save.set.easy ? { easy: true } : {}) }; if (better(this.save.won[s.who], w)) this.save.won[s.who] = w; } else this.save.lost[s.who] = (this.save.lost[s.who] ?? 0) + 1;
+    if (!done) { /* the next set decides */ } else if (won) { const w: Won = { score: [...(s.sets > 1 ? this.sets : m.score)], rally: this.count.rally, level: this.level }; if (better(this.save.won[s.who], w)) this.save.won[s.who] = w; } else this.save.lost[s.who] = (this.save.lost[s.who] ?? 0) + 1;
     this.save.heaviest = Math.max(this.save.heaviest, this.count.heavy); store(this.save);
     const a = m.a[won ? 0 : 1], f = won ? -1 : 1, film = done && last, bow = (glide: number) => { camera.show([a.x - 1.3 * f, 1.1, a.z + 3.3 * f, a.x, 1.05, a.z, 40], [a.x + 0.9 * f, 1.5, a.z + 3.0 * f, a.x, 1.12, a.z, 38], 3, glide); p.players[won ? 0 : 1].figure.play?.('win_a'); mixer.play(won ? 'match_won' : 'match_lost', { v: 0.8, delay: 0.1 }); this.sound.heat = 1;
       this.then(0.8, () => p.players[won ? 1 : 0].figure.play?.('lose')); this.then(1.7, () => p.players[won ? 0 : 1].figure.play?.('win_b'));
@@ -301,12 +313,13 @@ export class App {
   private result(won: boolean, m: Match, gift: Power | null) {
     const s = this.stop, i = TOUR.findIndex((q) => q.who === s.who), next = TOUR[i + 1], c = this.count, end = s.sets > 1 ? this.sets : m.score;
     const go = won && !next ? { text: 'Go home', go: () => this.home(), first: true } : won && next ? { text: `Next: ${next.name}`, go: () => this.toCup(next), first: true } : { text: 'Once more', go: () => this.again(true), first: true };
-    // After a defeat: kinder rivals, and if those win twice in a row as well, more time to see the ball. Nobody has to take it, and nothing happens behind your back.
-    const set = this.save.set, slower = won || !set.easy || this.lost < 2 || set.pace <= 0.7 ? 0 : set.pace > 0.85 ? 0.85 : 0.7, over = (put: () => void) => () => { put(); this.apply(); store(this.save); this.lost = 0; this.again(true); };
-    this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? `You beat ${s.name}` : `${s.name} wins this one`), h('div', 'big', `${end[0]} : ${end[1]}`)),
+    // After a clear win one level up, after a defeat one down, and at the bottom of them all more time to see the ball. Nobody has to take it, and nothing happens behind your back.
+    const set = this.save.set, lv = set.level, clear = won && (s.sets > 1 ? !end[1] : end[1] <= 9), up = clear && lv < 4 ? ((lv + 1) as Level) : null, down = !won && lv > 0 ? ((lv - 1) as Level) : null, slower = won || lv > 0 || this.lost < 2 || set.pace <= 0.7 ? 0 : set.pace > 0.85 ? 0.85 : 0.7;
+    const over = (put: () => void) => () => { put(); this.apply(); store(this.save); this.lost = 0; this.again(true); };
+    this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? `You beat ${s.name} on ${LEVELS[this.level]}` : `${s.name} wins this one, on ${LEVELS[this.level]}`), h('div', 'big', `${end[0]} : ${end[1]}`)),
       h('div', 'stats', h('span', '', 'Longest rally'), h('b', '', times(c.rally, 'catch', 'catches')), h('span', '', 'Heaviest ball'), h('b', '', `${c.heavy}`), h('span', '', 'Perfect catches'), h('b', '', `${c.perfect}`)), this.advice(won),
-      gift ? this.special(gift, `${s.name} gives you the ${NAMES[gift]}`, 'Three perfect catches fill it. Then press the right button while the ball is in your mitts.') : null,
-      this.ui.menu([go, ...(won ? [{ text: 'Once more', go: () => this.again(true) }] : []), ...(!won && !set.easy ? [{ text: 'Once more, but easier', go: over(() => { set.easy = 1; }) }] : slower ? [{ text: 'Once more, but slower', note: `${Math.round(slower * 100)} %`, go: over(() => { set.pace = slower; }) }] : []), { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
+      gift ? this.special(gift, `${s.name} gives you the ${NAMES[gift]}`, 'You carry all of yours. Number keys or the wheel choose which one comes next.') : null,
+      this.ui.menu([go, ...(up !== null ? [next ? { text: `${next.name}, but on ${LEVELS[up]}`, go: () => { set.level = up; this.apply(); this.toCup(next); } } : { text: `Once more, on ${LEVELS[up]}`, go: over(() => { set.level = up; }) }] : []), ...(won ? [{ text: 'Once more', go: () => this.again(true) }] : []), ...(down !== null ? [{ text: `Once more, on ${LEVELS[down]}`, go: over(() => { set.level = down; }) }] : slower ? [{ text: 'Once more, but slower', note: `${Math.round(slower * 100)} %`, go: over(() => { set.pace = slower; }) }] : []), { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
   }
 
   /** A special snowball with its picture and what it does. */
@@ -318,7 +331,7 @@ export class App {
   private home() {
     this.ui.close(); this.swap(() => {
       this.ended = false; this.save.hers = null; this.prepare(ODA, true); this.enter('home'); this.hud(true); const { camera, controls, world } = this.k, p = this.play!, m = p.match, oda = p.players[1].figure as AthleteView; void controls.lock();
-      m.target = 1e9; m.pack = 9; m.powers = [[], []]; p.players[1].brain = new Still(); let arms = 0;
+      m.target = 1e9; m.pack = 9; m.powers = [[], []]; controls.picks = 0; p.players[1].brain = new Still(); let arms = 0;
       this.each = (dt) => { arms += ((m.phase === 'rally' && !m.held(0) || m.a[1].fell ? 1 : 0) - arms) * (1 - Math.exp(-dt * 11)); oda.star = m.a[1].fell?.stage === 'climb' ? 0 : arms * 0.95; };
       camera.show([4.4, 4.2, 14.2, -0.5, 1.3, -7, 40], [2.8, 3.6, 12.6, -0.3, 1.2, -7, 41], 3.8); this.tell('The next morning, behind the house.');
       this.then(3.4, () => { this.tell(''); camera.glide(1.5); camera.mode = 'play'; camera.jump(m.a[0]); });
@@ -354,7 +367,7 @@ export class App {
     void oda; const { camera, controls } = this.k, x = p.match.a[1].x; this.ended = true; this.tell(''); controls.free(); this.hud(false); camera.show([x + 3.6, 1.8, -5.4, x - 2.7, 1.5, -9.4, 44], [x + 4.6, 3.6, 0.4, x - 5.2, 1.7, -13, 44], 14, 2);
     const won = Object.values(this.save.won), row = (a: string, b: string) => [h('span', '', a), h('b', '', b)];
     this.ui.show('sheet end', [h('div', 'in-sheet', h('h2', '', 'The cup is yours'), h('div', 'stats', ...row('Longest rally', times(Math.max(0, ...won.map((w) => w.rally)), 'catch', 'catches')), ...row('Heaviest ball', `${this.save.heaviest}`), ...row('Holes in her bank', '1')),
-      h('p', '', 'Too easy? In the settings the game now also runs at 115 % speed.'),
+      h('p', '', this.save.won.oda && this.save.won.oda.level < 4 ? `Too easy? She can do better: ${LEVELS[this.save.won.oda.level + 1]} is waiting.` : 'Near impossible, and you did it.'),
       h('p', 'soft', 'Frost Heave was made for Winter GenJam 2026. Every figure, sound and tune was made for this game.'),
       this.ui.menu([{ text: 'Rally with Oda', go: () => this.together(), first: true }, { text: 'Back to the cup', go: () => this.toCup() }, { text: 'Title', go: () => this.toTitle() }]))], () => this.toTitle());
   }
@@ -365,7 +378,7 @@ export class App {
   together() {
     this.ui.close(); this.swap(() => {
       this.prepare(ODA, true); this.enter('rally'); this.hud(true); const { camera, controls } = this.k, p = this.play!, m = p.match, oda = new Partner(Math.floor(Math.random() * 1e6)); void controls.lock();
-      m.target = 1e9; m.powers = [[], []]; m.server = 1; m.sure[1] = this.save.hers === null; p.players[1].brain = oda; const paint = () => { this.tally.replaceChildren(h('b', '', `${oda.n}`), h('span', '', this.save.row ? `Best ${this.save.row}` : 'catches in a row')); }; paint();
+      m.target = 1e9; m.powers = [[], []]; controls.picks = 0; m.server = 1; m.sure[1] = this.save.hers === null; p.players[1].brain = oda; const paint = () => { this.tally.replaceChildren(h('b', '', `${oda.n}`), h('span', '', this.save.row ? `Best ${this.save.row}` : 'catches in a row')); }; paint();
       p.onEvent = (e) => {
         this.sound.event(e, m);
         if (e.t === 'catch') { oda.n++; soon(`${oda.n + 1}`, NUMBER(oda.n < this.save.row ? 'you' : 'oda')); p.pace = this.slow * (1 + Math.min(0.5, Math.max(0, oda.n - 10) * 0.0125)); paint(); this.tally.classList.remove('pop'); void this.tally.offsetWidth; this.tally.classList.add('pop'); }
@@ -385,7 +398,7 @@ export class App {
     if (!['match', 'lesson', 'home', 'rally'].includes(this.where) || this.ui.open || !this.play || this.play.paused) return; const lesson = this.lesson; const { controls, mixer } = this.k, p = this.play!; p.paused = true; controls.live = false; controls.clear(); controls.free(); mixer.under(0.55); this.hud(false);
     const on = () => { this.ui.close(); mixer.under(0); this.hud(true); p.paused = false; controls.live = true; void controls.lock(); if (lesson) { lesson.slow = this.slow; return; } p.pace = this.slow * 0.12; const t0 = this.t; const up = () => { if (this.play !== p) return; const u = Math.min(1, (this.t - t0) / 0.9); p.pace = this.slow * (0.12 + 0.88 * u * u); if (u < 1) this.then(0.02, up); }; up(); };
     const key = (k: string, what: string) => [h('b', '', k), h('span', '', what)];
-    this.ui.show('veil', [h('div', 'mid', h('h2', '', 'Pause'), h('div', 'two', this.ui.menu([{ text: 'Play on', go: on, first: true }, { text: 'Settings', go: () => this.settings(() => { this.ui.close(); this.pause2(on); }) }, ...(this.where === 'home' ? [{ text: 'Skip', go: () => { mixer.under(0); p.paused = false; this.ui.close(); this.skip(); } }, { text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : this.where === 'rally' ? [{ text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : lesson ? [{ text: 'Skip the lesson', go: () => { mixer.under(0); p.paused = false; this.ui.close(); this.skip(); } }, { text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : [{ text: 'Start this match again', go: () => { mixer.under(0); this.again(true); } }, { text: 'Leave the match', go: () => { mixer.under(0); this.toCup(this.stop); } }])]), h('div', 'keys', ...key('W A S D', 'run'), ...key('Mouse', 'aim, left and right'), ...key('Left button', 'hold to catch, let go to throw'), ...key('Q E', 'lean: your throw bends'), ...key('Shift', 'slide: a long reach, a low throw'), ...key('Space', 'jump: a high throw, or a slam'), ...(p.match.powers[0].length ? key('Right button', 'special snowball, once its three dots are full') : []), ...key('Esc', 'pause'))))], on);
+    this.ui.show('veil', [h('div', 'mid', h('h2', '', 'Pause'), h('div', 'two', this.ui.menu([{ text: 'Play on', go: on, first: true }, { text: 'Settings', go: () => this.settings(() => { this.ui.close(); this.pause2(on); }) }, ...(this.where === 'home' ? [{ text: 'Skip', go: () => { mixer.under(0); p.paused = false; this.ui.close(); this.skip(); } }, { text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : this.where === 'rally' ? [{ text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : lesson ? [{ text: 'Skip the lesson', go: () => { mixer.under(0); p.paused = false; this.ui.close(); this.skip(); } }, { text: 'Leave', go: () => { mixer.under(0); this.toTitle(true); } }] : [{ text: 'Start this match again', go: () => { mixer.under(0); this.again(true); } }, { text: 'Leave the match', go: () => { mixer.under(0); this.toCup(this.stop); } }])]), h('div', 'keys', ...key('W A S D', 'run'), ...key('Mouse', 'aim, left and right'), ...key('Left button', 'hold to catch, let go to throw'), ...key('Q E', 'lean: your throw bends'), ...key('Shift', 'slide: a long reach, a low throw'), ...key('Space', 'jump: a high throw, or a slam'), ...(p.match.powers[0].length ? key('Right button', 'special snowball, any time its three dots are full') : []), ...(p.match.powers[0].length > 1 ? key('1 2 3 4', 'or the wheel: which special comes next') : []), ...key('Esc', 'pause'))))], on);
   }
   private pause2(on: () => void) { void on; this.ui.close(); const p = this.play!; p.paused = false; this.pause(); }
 
@@ -397,7 +410,7 @@ export class App {
     ui.show('veil', [h('div', 'mid', h('h2', '', 'Settings'), h('div', 'set',
       ...slide('Sound', s.sound, 0, 1, (v) => (s.sound = v), pc), ...slide('Music', s.music, 0, 1, (v) => (s.music = v), pc), ...slide('Mouse speed', s.sense, 0.3, 2.5, (v) => (s.sense = v), pc), ...slide('Shaking picture', s.shake, 0, 1, (v) => (s.shake = v), pc),
       ...pick<QualityName | 'auto'>('Picture', [['auto', 'By itself'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], () => s.quality, (v) => (s.quality = v)),
-      ...pick('Rivals', [[0, 'Hard'], [1, 'Easy']], () => s.easy, (v) => (s.easy = v as 0 | 1)),
+      ...pick('Rivals', LEVELS.map((t, k) => [k, t] as [number, string]), () => s.level, (v) => (s.level = v as Level)),
       // Whoever has won the cup may want more.
       ...pick('Speed of the game', [...(this.save.won.oda ? [[1.15, '115 %'] as [number, string]] : []), [1, 'Full'], [0.85, '85 %'], [0.7, '70 %']], () => s.pace, (v) => (s.pace = v))),
       ui.menu([{ text: 'Done', go: back, first: true }]))], back);
@@ -406,7 +419,7 @@ export class App {
   /** Shows everything once behind the loading picture, so that nothing has to be prepared in the middle of a rally. */
   async warm() {
     const { world, stage, camera } = this.k, next = () => new Promise((f) => requestAnimationFrame(f)); this.prepare(TOUR[0]); const p = this.play!, m = p.match, B = (by: 0 | 1, state: 'fly' | 'held', kind: Ball['kind']) => { const b = newBall(by, 4); b.state = state; b.kind = kind; b.bands = [0, 1, 0, 1]; b.x = by ? 1 : -1; b.y = 1; b.z = by ? -2 : 2; b.vz = by ? 9 : -9; return b; };
-    const special = (['time', 'echo', 'crystal'] as Power[]).map((power, i) => Object.assign(B(i % 2 ? 1 : 0, 'fly', 'drive'), { power, x: i - 1, echo: power === 'echo' }));
+    const special = POWERS.map((power, i) => Object.assign(B(i % 2 ? 1 : 0, 'fly', 'drive'), { power, x: i - 1.5, echo: power === 'echo' }));
     m.balls.push(B(0, 'fly', 'curve'), B(1, 'fly', 'drive'), ...special); m.phase = 'rally'; world.marks.splash(0, 0, 1, 1, 1, dyeOf('bruno')); world.marks.boot(1, 1, 0); world.marks.groove(0, 0, 1, 1, 0.2, 0.05); world.later(() => { world.banks[0].dent(world.r, 0, 1, 0.3); world.banks[1].shape(world.r, p.players[1].figure.group); world.banks[0].write(world.r, 'I', 0, 1, 0.5, 0.1); });
     world.guide.all = true; const all = TOUR.slice(1).map((s, i) => { const v = this.k.cast.get(s.who, dyeOf(s.who)); v.update(newAthlete(1), { x: i - 1.5, y: 0, z: -3, angle: 0 }, null, 0, 1 / 60); world.scene.add(v.group); return v; }); world.mood('day');
     // Everything that has to be compiled is asked for at once and before the first picture; the graphics card then works on all of it side by side.

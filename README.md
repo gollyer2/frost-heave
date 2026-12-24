@@ -24,8 +24,8 @@ Some of the tools that make those models and sounds were not started from nothin
 ## Checking it
 
     npm test                              # rules, catching, collisions, scoring, computer players
-    node tools/people.ts 200 bruno        # how hard a rival is, for people who throw in different ways
-    node tools/whole.mjs                  # plays the whole game by itself, about a quarter of an hour, with pictures
+    node tools/people.ts 200 2 bruno      # how hard a rival is, for people who throw in different ways: matches, levels (0 to 4), rival
+    node tools/whole.mjs                  # plays the whole game by itself, about twenty minutes, with pictures (or a part: 1280x720 pim magnus)
     node tools/ff.mjs NAME "steps"        # drives the Firefox that is installed
     node tools/pack.mjs                   # builds the game, packs it and checks the zip
     node tools/frame.mjs                  # plays that zip from an empty folder, inside a frame of another page

@@ -49,9 +49,15 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 
 /* The cup */
 .cup nav { gap: calc(var(--u) * 0.15); align-self: stretch; }
-.cup button.who { display: grid; grid-template-columns: 1fr auto; align-items: baseline; width: 100%; font-size: calc(var(--u) * 2.25); }
+.cup button.who { display: grid; grid-template-columns: 1fr auto; align-items: center; width: 100%; font-size: calc(var(--u) * 2.1); padding-top: calc(var(--u) * 0.12); padding-bottom: calc(var(--u) * 0.12); }
 .cup button.who small { font-size: calc(var(--u) * 1.5); }
-.cup .about { min-height: calc(var(--u) * 11); flex: none; }
+.cup .in-sheet { gap: calc(var(--u) * 1.15); }
+.cup .about { min-height: calc(var(--u) * 8.4); flex: none; }
+.levels { margin-bottom: calc(var(--u) * 0.3); }
+/* Five dots for every rival: the levels at which they have been beaten. */
+.days { display: flex; gap: calc(var(--u) * 0.4); }
+.days i { width: calc(var(--u) * 1.05); height: calc(var(--u) * 1.05); border-radius: 50%; border: calc(var(--u) * 0.12) dashed #8fa3cc; }
+.days i.on { border: 0; background: var(--ball) center / 100% no-repeat; }
 #ui .cup .about p { text-wrap: pretty; }
 .cup .about b { color: var(--them); }
 
@@ -119,24 +125,40 @@ kbd { display: inline-grid; place-content: center; min-width: 1.75em; height: 1.
 .note.in { opacity: 1; }
 .note.good { color: var(--blue); }
 
-/* The special snowball you carry */
-.charge { position: absolute; right: calc(var(--u) * 2.6); bottom: 4vh; display: grid; justify-items: center; gap: calc(var(--u) * 0.6); opacity: 0; transition: opacity 0.3s; }
+/* The special snowball that comes next, near where you look: filling, ready, in the mitts, thrown. */
+.charge { position: absolute; left: 70%; bottom: 4vh; display: grid; grid-template-columns: auto auto; gap: calc(var(--u) * 1.1); align-items: center; opacity: 0; transition: opacity 0.3s, transform 0.18s; transform-origin: 100% 100%; text-shadow: 0 0 0.35em #fff, 0 0 0.35em #fff, 0 0 0.9em #fff, 0 0 1.6em #fff; }
 .charge.in { opacity: 1; }
-.charge img { width: calc(var(--u) * 7); height: calc(var(--u) * 7); filter: saturate(0.15) opacity(0.45); transition: filter 0.3s; }
-.charge.full img { filter: none; }
-.charge.pop img { animation: pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1); }
-.charge .three { display: flex; gap: calc(var(--u) * 0.45); order: 2; }
-.charge .pic { order: 3; opacity: 0.0; transition: opacity 0.12s; }
-.charge.full .pic { opacity: 0.45; }
-.charge.use .pic { opacity: 1; }
+/* Marks on the snow run under it: a little fresh snow keeps it readable. */
+.charge::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--u) * -1.6) calc(var(--u) * -2.4); background: radial-gradient(ellipse 50% 50% at 46% 52%, rgba(243, 246, 252, 0.82) 0, rgba(243, 246, 252, 0.7) 55%, rgba(243, 246, 252, 0) 100%); }
+.charge .ball { display: grid; justify-items: center; gap: calc(var(--u) * 0.45); }
+.charge .ball img { width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); }
+.charge.fill .ball img { filter: saturate(0.15) opacity(0.45); }
+.charge.fill { font-size: 0.88em; }
+.charge.fill .words b { color: var(--soft); }
+.charge.ready, .charge.use, .charge.again { transform: scale(1.12); }
+.charge.ready .ball img { animation: ready 1.1s ease-in-out infinite; }
+.charge.use .ball img { animation: ready 0.5s ease-in-out infinite; }
+.charge.pop .ball img { animation: pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes ready { 50% { transform: scale(1.12); } }
+.charge .three { display: flex; gap: calc(var(--u) * 0.45); }
+.charge .words { display: grid; gap: calc(var(--u) * 0.35); justify-items: start; max-width: calc(var(--u) * 17); }
+.charge .words b { font-size: calc(var(--u) * 1.7); line-height: 1.1; white-space: nowrap; color: var(--blue); }
+.charge .do { display: flex; align-items: center; gap: 0.7em; line-height: 1.2; }
+.charge.again .do { font-size: calc(var(--u) * 2.6); font-weight: 700; }
+.which { display: flex; gap: calc(var(--u) * 0.7); }
+.which span { display: flex; align-items: center; gap: calc(var(--u) * 0.2); font-size: calc(var(--u) * 1.05); text-shadow: none; opacity: 0.6; }
+.which img { width: calc(var(--u) * 2.3); }
+.which .on { opacity: 1; }
+.which .on kbd { color: #fff; background: var(--blue); border-color: var(--blue); }
 .special { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 1.4); align-items: center; }
 .special img { width: calc(var(--u) * 7.5); }
 .bag { display: grid; grid-template-columns: repeat(4, auto) 1fr; gap: calc(var(--u) * 0.2) calc(var(--u) * 0.9); align-items: center; justify-content: start; }
-.bag button { padding: 0; border-bottom: calc(var(--u) * 0.2) solid transparent; line-height: 0; }
+.bag button { display: flex; align-items: center; padding: 0; border-bottom: calc(var(--u) * 0.2) solid transparent; }
+.bag kbd { font-size: calc(var(--u) * 1.05); }
 .bag button img { width: calc(var(--u) * 5); filter: saturate(0.3) opacity(0.55); }
 .bag button.on { border-color: var(--blue); }
 .bag button.on img, .bag button:focus img { filter: none; }
-.bag p { grid-column: 1 / -1; font-size: calc(var(--u) * 1.35); }
+#ui .bag p { grid-column: 1 / -1; font-size: calc(var(--u) * 1.35); text-wrap: pretty; }
 
 /* Pause, settings, after a match */
 .veil { background: rgba(243, 246, 252, 0.86); }

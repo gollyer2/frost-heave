@@ -19,7 +19,10 @@ export function pic(what: Pic): HTMLElement {
 /** A special snowball as a small picture. */
 export function specialPicture(what: Power, px = 160): string {
   const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d')!, m = px / 2, r = px * 0.3;
-  if (what === 'time') {
+  if (what === 'avalanche') {
+    // The same ball three times: it rolls, and it grows.
+    paintBall(g, m - r * 1.12, m + r * 0.64, r * 0.42, [DYES.you]); paintBall(g, m - r * 0.54, m + r * 0.36, r * 0.68, [DYES.bruno, DYES.you]); paintBall(g, m + r * 0.42, m - r * 0.12, r * 1.08, [DYES.you, DYES.bruno, DYES.you]);
+  } else if (what === 'time') {
     paintBall(g, m, m, r, [DYES.you, DYES.sanna]); g.fillStyle = DYES.sanna;
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.beginPath(); g.arc(m + Math.sin(a) * px * 0.42, m - Math.cos(a) * px * 0.42, px * (i % 3 ? 0.022 : 0.042), 0, 7); g.fill(); }
   } else if (what === 'echo') {
