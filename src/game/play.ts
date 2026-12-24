@@ -3,7 +3,6 @@ import { noInput, isSliding, inAir, type Athlete, type Input } from '../sim/athl
 import { aimedAt, type Ball } from '../sim/ball.ts';
 import { ahead, right, type Side } from '../sim/court.ts';
 import { Match, type MatchEvent } from '../sim/match.ts';
-import { kindOf } from '../sim/swing.ts';
 import type { Tape } from '../sim/tape.ts';
 import { DT, POWER, radius } from '../sim/tune.ts';
 import { BallView } from '../draw/ball.ts';
@@ -209,15 +208,15 @@ export class Play {
     for (const s of [0, 1] as const) this.players[s].figure.look = eyes ?? this.head[s === 0 ? 1 : 0].copy(this.players[s === 0 ? 1 : 0].figure.group.position).setY(1.4);
     for (const s of [0, 1] as const) {
       // Whoever the ball flies to gets ready for it.
-      const a = m.a[s], b = m.phase === 'rally' ? m.balls.find((q) => (q.state === 'fly' || q.state === 'stuck') && aimedAt(q) === s) : undefined, eta = b ? w.guide.eta(a, b, m.t + (k - 1) * DT) : null, v = b && this.views.get(b);
+      const a = m.a[s], b = m.phase === 'rally' ? m.balls.find((q) => (q.state === 'fly' || q.state === 'stuck') && aimedAt(q) === s) : undefined, eta = b ? w.guide.meets(a, b, m.t + (k - 1) * DT)?.eta ?? null : null, v = b && this.views.get(b);
       this.players[s].figure.coming = b && v && eta !== null && eta < 0.6 ? { p: v.mesh.position, r: v.mesh.scale.x, eta: Math.max(0, eta) } : null;
     }
     for (const s of [0, 1] as const) this.players[s].figure.update(m.a[s], this.poses[s], at[s], size[s], dt);
     const me = m.a[0], held = m.held(0), top = m.balls.reduce((q, b) => Math.max(q, b.value), 0), fallen = me.fell && me.fell.stage !== 'fly' ? me : null;
     const cam = this.camera; if (cam.mode === 'play' || cam.mode === 'bank') cam.mode = fallen && fallen.fell!.stage === 'lie' ? 'bank' : 'play';
     cam.update(this.poses[0], top, dt, fallen);
-    const c = this.controls, flying = m.phase === 'rally' ? m.balls : [];
-    w.guide.update(me, held, flying, m.t + (k - 1) * DT, kindOf(me), c?.aim.x ?? 0, c?.aim.y ?? -6, dt, this.t, { path: !!c && !this.hold && this.guide.path && m.phase !== 'over', ring: this.guide.ring, aim: !!c && !this.hold && me.hands !== 'down' && m.phase !== 'over' });
+    const c = this.controls, flying = m.phase === 'rally' ? m.balls : []; c?.look();
+    w.guide.update(me, m.a[1], held, flying, m.t + (k - 1) * DT, c?.aim ?? 0, dt, this.t, { path: !!c && !this.hold && this.guide.path && m.phase !== 'over', ring: this.guide.ring, aim: !!c && !this.hold && me.hands !== 'down' && m.phase !== 'over' });
     w.update(dt, this.camera.cam.position);
   }
 }

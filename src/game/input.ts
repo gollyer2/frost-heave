@@ -1,18 +1,22 @@
 import * as THREE from 'three';
 import type { Input } from '../sim/athlete.ts';
 import { clamp } from '../sim/court.ts';
-import { COURT } from '../sim/tune.ts';
+import { AIM, COURT } from '../sim/tune.ts';
 
 type What = 'down' | 'up' | 'slide' | 'jump' | 'special';
 const RUN: Record<string, [number, number]> = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+/** Leaning to one side bends the ball that way. */
+const LEAN: Record<string, number> = { KeyQ: -1, KeyE: 1 };
+/** How far to the side anybody can aim, and how far the marker goes for one unit of mouse on a screen one unit high: as far as a pointer would. */
+const MOST = COURT.wide - 0.45, PER = 2 * 16.4 * Math.tan((23 * Math.PI) / 180);
 
 /**
  * Mouse and keys. Every press keeps the moment it was made, and the match takes it in the step it belongs to:
  * the timing of a catch does not depend on how many pictures a second the screen shows.
  */
 export class Controls {
-  /** Where you point, on the snow of the other half. Past the ice means: off the ice. */
-  aim = new THREE.Vector2(0, -6);
+  /** Where you point: metres from the middle, on a line across the other half. Only left and right count, and nothing but your hand moves it. */
+  aim = 0;
   sense = 1;
   locked = false;
   /** Only while a rally is played: outside of it the mouse belongs to the menus. */
@@ -20,25 +24,25 @@ export class Controls {
   /** Presses of the button do not count: the lesson waits for the right moment. */
   mute = false;
   onLost: () => void = () => {}; /** Tell it also while nobody is playing. */ tell = false;
-  private keys = new Set<string>(); private queue: { t: number; what: What }[] = []; private isDown = false;
-  private el: HTMLElement; private cam: THREE.PerspectiveCamera; private v = new THREE.Vector3(); private o = new THREE.Vector3();
+  private keys = new Set<string>(); private queue: { t: number; what: What }[] = []; private isDown = false; private px: number | null = null;
+  private el: HTMLElement; private cam: THREE.PerspectiveCamera; private m = new THREE.Matrix4();
 
   constructor(el: HTMLElement, cam: THREE.PerspectiveCamera) {
     this.el = el; this.cam = cam;
     const add = (t: number, what: What) => { if (this.live) this.queue.push({ t, what }); };
     addEventListener('keydown', (e) => {
       if (!this.live) return;
-      if (e.code in RUN || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+      if (e.code in RUN || e.code in LEAN || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (e.code === 'Space') add(e.timeStamp, 'jump'); else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') add(e.timeStamp, 'slide'); else if (e.code === 'KeyE') add(e.timeStamp, 'special');
+      if (e.code === 'Space') add(e.timeStamp, 'jump'); else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') add(e.timeStamp, 'slide'); else if (e.code === 'KeyF') add(e.timeStamp, 'special');
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); if (this.isDown) { this.isDown = false; add(performance.now(), 'up'); } });
     el.addEventListener('mousedown', (e) => { if (!this.live) return; if (!this.locked) this.lock(); if (e.button === 0) { if (this.mute) return; this.isDown = true; add(e.timeStamp, 'down'); } else if (e.button === 2) add(e.timeStamp, 'special'); });
     addEventListener('mouseup', (e) => { if (e.button === 0 && this.isDown) { this.isDown = false; add(e.timeStamp, 'up'); } });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('mousemove', (e) => { if (!this.live) return; if (this.locked) this.nudge(e.movementX, e.movementY); else this.point(e.clientX, e.clientY); });
+    addEventListener('mousemove', (e) => { if (!this.live) return; if (this.locked) this.nudge(e.movementX); else { this.px = e.clientX; this.look(); } });
     document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && (this.live || this.tell)) this.onLost(); });
   }
 
@@ -48,27 +52,21 @@ export class Controls {
   }
   free() { if (document.pointerLockElement) document.exitPointerLock(); }
 
-  /** Moves the marker as far over the screen as the mouse moved. */
-  private nudge(dx: number, dy: number) {
-    const h = innerHeight, k = this.sense * 1.0;
-    this.v.set(this.aim.x, 0, this.aim.y).project(this.cam);
-    this.ray(this.v.x + (dx * k * 2) / innerWidth, this.v.y - (dy * k * 2) / h);
-  }
-  private point(x: number, y: number) { const r = this.el.getBoundingClientRect(); this.ray(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2); }
-  private ray(nx: number, ny: number) {
-    const c = this.cam; this.v.set(nx, Math.min(ny, 0.98), 0.5).unproject(c); this.o.setFromMatrixPosition(c.matrixWorld); this.v.sub(this.o);
-    // Above the horizon the pointer stays at the far bank.
-    const far = this.v.y < -1e-4 ? -this.o.y / this.v.y : 1e4;
-    let x = this.o.x + this.v.x * far, z = this.o.z + this.v.z * far;
-    if (z < -COURT.half) { const q = (-COURT.half - this.o.z) / this.v.z; x = this.o.x + this.v.x * q; z = -COURT.half; }
-    this.aim.set(clamp(x, -COURT.wide * 1.9, COURT.wide * 1.9), clamp(z, -COURT.half, -1));
+  /** The same way of the hand is always the same way of the marker, wherever you stand and whatever you do. */
+  private nudge(dx: number) { this.aim = clamp(this.aim + ((dx * PER) / innerHeight) * this.sense, -MOST, MOST); }
+
+  /** Without the mouse to itself: the marker is right under or above the pointer, also while the camera goes along with you. */
+  look() {
+    if (this.locked || this.px === null) return; const c = this.cam, r = this.el.getBoundingClientRect(), e = this.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements, X = ((this.px - r.left) / r.width) * 2 - 1, z = -AIM.deep;
+    this.aim = clamp((X * (e[11] * z + e[15]) - (e[8] * z + e[12])) / (e[0] - X * e[3]), -MOST, MOST);
   }
 
   /** Buttons for one step that ends at `until` on the clock of the page. */
   step(until: number, to: Input): Input {
     let mx = 0, mz = 0;
     for (const k of this.keys) { const d = RUN[k]; if (d) { mx += d[0]; mz += d[1]; } }
-    to.mx = clamp(mx, -1, 1); to.mz = clamp(mz, -1, 1); to.ax = this.aim.x; to.az = this.aim.y;
+    let lean = 0; for (const k of this.keys) lean += LEAN[k] ?? 0;
+    to.mx = clamp(mx, -1, 1); to.mz = clamp(mz, -1, 1); to.ax = this.aim; to.az = 0; to.lean = lean;
     to.press = to.release = to.slide = to.jump = to.special = false;
     while (this.queue.length && this.queue[0].t <= until) {
       const e = this.queue[0];

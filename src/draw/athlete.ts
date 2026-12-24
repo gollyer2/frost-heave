@@ -21,6 +21,9 @@ const DRESS: Record<Who, { head: string; extra?: string; bare?: boolean; stout?:
 };
 
 /** The people of the game and everything they can do, loaded once. */
+/** How far somebody leans who bends a ball. */
+const LEAN = 0.24;
+
 export class Cast {
   model!: THREE.Object3D; anims!: THREE.AnimationClip[]; moves: Moves | null = null; private made = new Map<string, AthleteView>();
   async load(step?: (part: number) => void) {
@@ -51,8 +54,8 @@ export class AthleteView implements Figure {
   private root: THREE.Object3D; private bones: THREE.Bone[] = []; private b: Record<string, THREE.Bone> = {}; private moves: Moves; private size: number;
   private low: Pose; private up: Pose; private tmp: Pose; private shown: Pose; private carryLow: Carry; private carryUp: Carry; private upper: number[]; private lower: number[];
   private keyLow = ''; private keyUp = ''; private upW = 0; private run = 0; private runW = 0; private idle = Math.random() * 2; private yaw = 0; private yawOff = 0; private yawT = 1; private airT = 0; private landT = 9; private thrown: { clip: string; t: number; kind: Kind } | null = null; private packT = 0; private pushT = 0;
-  private feet: Foot[]; private arms: Arm[]; private tails: Tail[] = []; private was = new THREE.Vector3(); private vel = new THREE.Vector3(); private lean = new THREE.Vector3(); private headYaw = 0; private headPitch = 0; private holding = false; private first = true; private wind = new THREE.Vector3(); private time = Math.random() * 9;
-  private v = new THREE.Vector3(); private w = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private grip = [0, 0];
+  private feet: Foot[]; private arms: Arm[]; private tails: Tail[] = []; private was = new THREE.Vector3(); private vel = new THREE.Vector3(); private lean = new THREE.Vector3(); private tip = 0; private headYaw = 0; private headPitch = 0; private holding = false; private first = true; private wind = new THREE.Vector3(); private time = Math.random() * 9;
+  private v = new THREE.Vector3(); private w = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private q3 = new THREE.Quaternion(); private grip = [0, 0];
 
   /** Arms straight out and legs together, 0 to 1: the letter T. */
   tee = 0; star = 0;
@@ -118,7 +121,6 @@ export class AthleteView implements Figure {
     if (this.thrown) {
       const q = this.thrown, whole = q.kind === 'lob' || q.kind === 'smash' ? air : q.kind === 'skim' ? sliding : v < 1.6 || q.t < 0.1; if (whole) { out.low = q.clip; out.t = q.t; out.turn = base; out.fade = 0.05; } else if (q.t < 0.4) { out.up = q.clip; out.ut = q.t; }
     } else if (a.hands === 'reach') { out.up = sliding ? (this.look && (this.look.z - a.z) * f < 0.1 ? slip() : 'reach_low') : air ? 'reach_air' : 'reach'; out.ut = a.handsT * 1.6; }
-    else if (a.hands === 'locked') { out.up = 'miss'; out.ut = a.handsT; }
     else if (this.free) { out.low = this.free.clip; out.t = this.free.t; this.free.t += dt; const from = FROM[this.free.clip], len = this.clip(this.free.clip).len; if (this.free.loop && from !== undefined && this.free.t > len) this.free.t -= len - from; if (!this.free.loop && this.free.t > this.clip(this.free.clip).len) this.free = null; out.fade = 0.2; }
     return out;
   }
@@ -155,7 +157,10 @@ export class AthleteView implements Figure {
 
     // Where it stands and which way it faces; a start or a stop tilts it.
     this.yawT += dt; const yo = this.yawOff * (1 - ease(this.yawT / 0.13)); this.yaw = now.turn + yo; g.position.set(p.x, p.y, p.z); g.rotation.set(0, 0, 0);
-    const tilt = now.low === 'move' && !this.free ? 0.0042 : 0; this.q.setFromAxisAngle(this.w.set(this.lean.z, 0, -this.lean.x).normalize(), Math.min(0.16, this.lean.length() * tilt)); if (!Number.isFinite(this.q.x)) this.q.identity(); this.q2.setFromAxisAngle(this.w.set(0, 1, 0), this.yaw); g.quaternion.copy(this.q).multiply(this.q2); g.updateMatrixWorld(true);
+    const tilt = now.low === 'move' && !this.free ? 0.0042 : 0; this.q.setFromAxisAngle(this.w.set(this.lean.z, 0, -this.lean.x).normalize(), Math.min(0.16, this.lean.length() * tilt)); if (!Number.isFinite(this.q.x)) this.q.identity(); this.q2.setFromAxisAngle(this.w.set(0, 1, 0), this.yaw);
+    // Leaning out to one side: that is where the ball will bend to.
+    this.tip += ((a.push > 0 ? 0 : a.lean) - this.tip) * (1 - Math.exp(-dt * 20)); if (Math.abs(this.tip) > 0.01) { this.q3.setFromAxisAngle(this.w.set(0, 0, 1), -this.tip * LEAN); this.q.premultiply(this.q3); }
+    g.quaternion.copy(this.q).multiply(this.q2); g.updateMatrixWorld(true);
 
     const ground = p.y < 0.01 && a.hands !== 'down' && !isSliding(a) && !now.low.startsWith('swing_low') && !now.low.startsWith('throw_skim') && !now.low.startsWith('pack');
     this.plant(ground, v, vx, vz, dt, now.low.startsWith('swing'));
