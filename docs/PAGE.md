@@ -34,7 +34,7 @@ Your grandmother has thrown you into her bank every winter since you could walk.
 | **Mouse** | aim, left and right |
 | **Left button** | hold to catch, keep holding to swing, let go to throw |
 | **Q** and **E** | lean: your throw bends to that side |
-| **Shift** | slide: a long reach, a low throw |
+| **Shift** | slide: gets you to the far ones, and makes a low throw |
 | **Space** | jump: a high throw, or a slam on the way down |
 | **Right button** or **F** | special snowball, once you have won one |
 | **Esc** | pause, settings, all keys |
@@ -45,7 +45,9 @@ Your grandmother has thrown you into her bank every winter since you could walk.
 - A heavy ball shoves you back. Catch it on striped snow, and you end in the bank. Press just as the ring closes, and it does not move you at all: a perfect catch.
 - Three perfect catches fill your special snowball: one that stops in the air, one that comes twice, one made of ice.
 
-The game teaches all of this while you play. If it is too fast, there is a slower speed in the settings.
+- The rivals remember where you throw. Do the same thing three times, and they stand there already. Behind on points they pull themselves together, in front they get careless.
+
+The game teaches all of this while you play. The rivals are hard on purpose: if they are too hard, choose easy ones or a slower game in the settings.
 
 ### What is in it
 

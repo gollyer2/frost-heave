@@ -42,7 +42,7 @@ What makes it deep:
 2. A new ball is worth 1. Every catch adds 1, up to 9. It also grows, speeds up and gets heavier.
 3. Hit your rival: you score the ball's full value. Get it past them into the bank: half, rounded up. So a dodge is a way out, at a price.
 4. Nothing you do after letting go changes your throw, and running never does.
-5. Whoever lost the last rally serves, and may pack a heavier first ball (1 to 3). That is the comeback tool: no hidden help.
+5. Whoever lost the last rally serves, and may pack a heavier first ball (1 to 3). That is the comeback tool. Your athlete, the ball and the throws never change with the score. The rivals do react to it, as people do: behind they pull themselves together, in front they get careless (at eight points a tenth quicker or slower to see, a third fewer or more dropped balls).
 6. First to 15 wins. The final is best of three sets to 11. Under four seconds between rallies.
 
 One exchange takes about three seconds, a rally 10 to 25: read the rival's body, get in line, catch, swing, let go, win back ground.
@@ -90,15 +90,17 @@ Your grandmother Oda taught you this game. The first picture shows the snowbank 
 | 4 **Magnus** | Stands deep, throws high, lets heavy balls do the work | Lobs, smashes, the stripes | Soot black | Crystal |
 | Final: **Oda** | Uses everything and waits for your favourite throw | | Beet pink | |
 
-**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, aim and let go, swing, the five throws, a dodge, the perfect catch and a full rally, each with a real ball in the air. If nobody presses at the first catch, the world stands still until you do.
+**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, slide to a far one, aim and let go, swing, the five throws, a dodge, the perfect catch and a full rally, each with a real ball in the air. If nobody presses at the first catch, the world stands still until you do.
 
 **Ending.** The cup is yours, but the game ends where it began. Oda asks for one last ball, as big as you can make it, opens her arms and leaves the first hole anyone has ever seen in her own bank. She climbs out laughing and gives you the old mitts. Until that moment nobody can knock her over behind her house: whatever would hit her, she catches. Afterwards her hole stays there, next to yours.
 
 **After that:** a rally with Oda without points. You two against the count, a little faster every time you get past ten.
 
-There are no strength upgrades. Reach, throws and weight are the same for everybody. The rivals have slower legs than you, between 74 and 82 % of your speed, so that a ball well placed gets past them.
+There are no strength upgrades. Reach, throws and weight are the same for everybody. The rivals run as fast as you, give or take a few per cent. They slide for what is too far to run to, and so should you.
 
-**How rivals think:** they press the same buttons as you, see the ball with a delay, and make mistakes the way people do: more of them with a heavy ball, a fast one, or one they had to run for. Style is a set of preferences: throw, depth, number of turns, how close to the ice they aim, how often they slip. Oda counts your throws and leans towards your favourite. Every special snowball is shown and tried in a short warm-up before the match that needs it. If you lose, the result names the mistake that cost you most points. After two defeats in a row the game offers to run slower; it never does that without asking.
+**How rivals think:** they press the same buttons as you, see the ball with a delay, and make mistakes the way people do: hardly any with a light ball, more with a heavy one, a fast one, one they only just reach, or one they did not expect. Style is a set of preferences: throw, depth, number of turns, how often they go for the point, how often they slip.
+
+**They remember where you throw** (`src/ai/memory.ts`), from nothing but the balls you have already thrown. They try six simple guesses: left, middle, right, the same again, the other side, or wherever they are not. A guess that keeps being right makes them see the next ball sooner, and step to that side while they wait. Whoever always throws into the gap gets one on purpose: they stand beside the middle and are on their way before you let go. All of that can be seen, and it works the other way round too: a rival who is sure and wrong starts late. Bruno pays the least attention, Oda the most. With light balls they build the rally up with you; the heavier it gets, the more often they throw next to the ice, where you are not. Every special snowball is shown and tried in a short warm-up before the match that needs it. If you lose, the result says how many of your throws they knew, or names the mistake that cost you most points. After a defeat the game offers easier rivals, and if those win twice in a row, a slower game. It never does either without asking.
 
 ## Look and sound
 
@@ -122,6 +124,11 @@ There are no strength upgrades. Reach, throws and weight are the same for everyb
   - An open mitt stays open. Timing no longer decides whether you catch, only how well.
   - Lane, circle, ring and stripes say where the ball goes, where to stand, when it is there and where not to be.
   - Heavy balls push about half as far, everything flies a little slower, and the rivals got slower legs and human mistakes.
+- **Then one throw won everything.** Now that the same person could aim, they beat the first three rivals 15:2, 15:0 and 15:2, by throwing next to the ice every single time, and said that this was no fun. They were right. Rivals with slow legs who fumble whatever they had to run for lose exactly those balls, and they counted what kind of throw you like, never where it goes. The computer players used for measuring had not shown it, because none of them played like that. So the first step was one that does: always next to a barrier, on the side where the rival is not. It won 100, 100 and 97 %, much like the person. Since then:
+  - The rivals got their legs back, slide for far balls, hardly drop light ones, remember where you throw and leave gaps on purpose.
+  - They go for the point themselves. A rally now has four or five catches in the middle instead of two or three, and every second one ends with a ball worth seven or more.
+  - Because you now have to reach the far ones too, the lesson teaches the slide, and the dashed circle comes when it is almost too late to run.
+  - Sixteen ways to play that never change were tried against all five rivals. None of them does better than mixing against everybody, and most are far worse. Each of the first three has something they like least, and the game tells you what: spinning every ball three times wins 70 % against Bruno, where mixing wins 59 to 65, and only 16 % against Oda.
 - **The court became narrower and the ball grows more gently** than first written down (11 m, 14 m/s, 6 %). When two computer players played each other for the first time, half of all points came from throws into a corner that nobody could have reached: the court's fault, not the players'. Now it is 9.5 m, 12 m/s and 4.2 %.
 - **The hole in the bank** first had straight arms and looked like a cross. It is a star now.
 - **Our own ball instead of a physics engine:** bending, skimming and swinging follow the rules of the sport. The path between two steps is always checked, so nothing fast flies through anyone. A test does that at 40 m/s.
@@ -131,19 +138,19 @@ There are no strength upgrades. Reach, throws and weight are the same for everyb
 - **The points covered the best moment.** “+5” stood in the middle of the picture, exactly where somebody was flying into the snowbank. It is splashed on the free side of that bank now, like the dye, and beside you when the camera turns round to show you in your own.
 - **Lanterns are numbers in a list, not lights of the scene.** That way day, dawn and night share one set of shaders. Together with some smaller changes this shortened the first start in Firefox from 14.6 to 8.5 seconds.
 
-**Balance, measured** with two test players, 1,000 matches to 15 each, always carrying the special snowball you would have by then. The middling one sees everything 0.28 s late, misses the moment by about 0.06 s and lets one ball in eleven slip; the beginner sees 0.36 s late, runs a little slower, lets one in six slip, only throws straight and aims at the rival as often as past them:
+**Balance, measured** with test players that stand for people, 1,000 matches for every number, always carrying the special snowball you would have by then. The quick one sees everything 0.28 s late, keeps the button down and hardly drops anything; the results 15:2, 15:0 and 15:2 fit somebody like that. The slower one sees 0.36 s late and seldom slides. The beginner is as slow, lets one ball in six slip, only throws straight and aims at the rival as often as past them:
 
-| Rival | Middling player wins | Beginner wins | A match lasts |
-|---|---|---|---|
-| Bruno | 94 % | 72 % | 58 s of play |
-| Sanna | 83 % | 50 % | 63 s |
-| Pim | 83 % | 50 % | 62 s |
-| Magnus | 79 % | 50 % | 60 s |
-| Oda, one set | 62 % | 26 % | 65 s |
+| Rival | Quick, mixes the throws | Quick, always next to the ice | Slower, mixes | Slower, easy rivals | Beginner, easy rivals |
+|---|---|---|---|---|---|
+| Bruno | 65 % | 44 % | 26 % | 83 % | 60 % |
+| Sanna | 58 % | 34 % | 23 % | 75 % | 43 % |
+| Pim | 52 % | 20 % | 21 % | 70 % | 42 % |
+| Magnus | 54 % | 16 % | 18 % | 65 % | 36 % |
+| Oda, one set | 40 % | 10 % | 12 % | 60 % | 35 % |
 
-Under the old rules a test player of about the same skill won 64, 50, 42, 29 and 18 %. A rally has two or three catches in the middle and more than six every tenth time; the longest had 22.
+Before, the quick one who always throws next to the ice won between 93 and 100 % against everybody. A match lasts 75 to 90 s of play, a set against Oda 55 s. Because rivals who are behind pull themselves together, about two in five matches end within five points; without that it is one in four.
 
-Nobody has to stop at a rival: after two defeats in a row the game offers to run slower. Whoever has won the cup can also run it at 115 %.
+Nobody has to stop at a rival: easier ones are one click away after a defeat and in the settings, and there is a slower game. A match won against hard rivals always counts for more than an easy one. Whoever has won the cup can also run the game at 115 %.
 
 ## What the research changed
 
