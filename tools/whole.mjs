@@ -1,0 +1,17 @@
+// Plays the whole game by itself in real time (about ten minutes) and photographs every place it comes to.
+//   node tools/whole.mjs [WIDTHxHEIGHT]     The dev server has to run. Pictures: shots/whole/
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+const [size = '1280x720'] = process.argv.slice(2), [width, height] = size.split('x').map(Number), base = join(process.env.LOCALAPPDATA, 'ms-playwright'), rev = readdirSync(base).filter((n) => /^chromium-\d+$/.test(n)).sort().pop();
+const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win64', 'chrome.exe'), headless: true, args: ['--headless=new', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio'] }), page = await bro.newPage({ viewport: { width, height } });
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log('PAGE', m.type(), m.text().slice(0, 600)); }); page.on('pageerror', (e) => console.log('ERROR', String(e.stack || e).slice(0, 900)));
+rmSync('shots/whole', { recursive: true, force: true }); mkdirSync('shots/whole', { recursive: true });
+await page.goto('http://localhost:5190/'); await page.waitForFunction(() => document.querySelector('.said')?.textContent === 'Click to begin', null, { timeout: 60000 }); await page.mouse.click(width / 2, height / 2);
+await page.evaluate(`(async()=>{${readFileSync('tools/whole.js', 'utf8')}})()`);
+let n = 0, shot = 0; const end = Date.now() + 15 * 60000;
+while (Date.now() < end) {
+  const { lines, snap, done } = await page.evaluate((n) => { const s = window.snap; window.snap = null; return { lines: window.report.slice(n), snap: s, done: window.done }; }, n); n += lines.length; for (const l of lines) console.log(l);
+  if (snap) await page.screenshot({ path: `shots/whole/${String(++shot).padStart(2, '0')}_${snap}.jpg`, type: 'jpeg', quality: 85 }); if (done) break; await page.waitForTimeout(250);
+}
+console.log(await page.evaluate(() => JSON.stringify({ save: JSON.parse(localStorage.getItem('frost-heave-1')), done: window.done }))); await bro.close();

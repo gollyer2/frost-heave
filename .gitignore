@@ -8,3 +8,5 @@ blender/work/
 *.log
 __pycache__/
 .claude/
+
+*.zip
