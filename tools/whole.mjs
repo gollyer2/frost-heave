@@ -11,7 +11,7 @@ page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 await page.goto('http://localhost:5190/');
 const cup = ['bruno', 'sanna', 'pim', 'magnus'], beaten = from === 'final' ? cup : cup.slice(0, Math.max(0, cup.indexOf(from)));
-if (from) { await page.evaluate((b) => localStorage.setItem('frost-heave-3', JSON.stringify({ learned: ['first-2', ...b.map((k) => `${k}-2`)], won: Object.fromEntries(b.map((k) => [k, { score: [15, 11], rally: 9, level: 1 }])) })), beaten); await page.reload(); }
+if (from) { await page.evaluate((b) => localStorage.setItem('frost-heave-4', JSON.stringify({ learned: ['first-2', ...b.map((k) => `${k}-2`)], won: Object.fromEntries(b.map((k) => [k, { score: [15, 11], rally: 9, level: 1 }])) })), beaten); await page.reload(); }
 await page.evaluate(([f, u]) => { window.from = f; window.until = u; }, [from, until]); await page.waitForFunction(() => document.querySelector('.said')?.textContent === 'Click to begin', null, { timeout: 60000 }); await page.mouse.click(width / 2, height / 2);
 await page.evaluate(`(async()=>{${readFileSync('tools/whole.js', 'utf8')}})()`);
 let n = 0, shot = 0; const end = Date.now() + 26 * 60000;
@@ -19,4 +19,4 @@ while (Date.now() < end) {
   const { lines, snap, done } = await page.evaluate((n) => { const s = window.snap; window.snap = null; return { lines: window.report.slice(n), snap: s, done: window.done }; }, n); n += lines.length; for (const l of lines) console.log(l);
   if (snap) await page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}_${snap}.jpg`, type: 'jpeg', quality: 85 }); if (done) break; await page.waitForTimeout(250);
 }
-console.log(await page.evaluate(() => JSON.stringify({ save: JSON.parse(localStorage.getItem('frost-heave-3')), done: window.done }))); await bro.close();
+console.log(await page.evaluate(() => JSON.stringify({ save: JSON.parse(localStorage.getItem('frost-heave-4')), done: window.done }))); await bro.close();

@@ -44,6 +44,8 @@ const HELP = {
 };
 /** What somebody has been taught, under the rules as they are now: whoever learned them before is shown the new ones. */
 const taught = (what: string) => `${what}-2`;
+/** The key that leads past a lesson, always in sight. */
+const SKIP = (text: string) => [h('kbd', '', 'Enter'), text];
 /** How a name and a number of points are thrown into the snow. */
 const V = new THREE.Vector3(), NAME = (who: Who) => ({ size: 230, col: DYES[who] }), NUMBER = (who: Who) => ({ size: 210, col: DYES[who], thick: 160 });
 const times = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -69,12 +71,12 @@ export class App {
     ui.hud.append(this.tally, this.tale, this.mark, this.name, this.hint, this.panel, this.charge); ui.sound = (n) => k.mixer.play(n, { v: 0.55, spread: 0.01 });
     title.onHit = (p, x) => { k.mixer.play(p > 0.8 ? 'bank' : p > 0.1 ? 'burst_s' : 'land', { v: 0.5 + p * 0.9, pan: -x * 0.14, wet: 0.2, spread: 0.12 }); k.camera.knock(0.1 + p * 0.55); };
     title.onStep = (x, z, v) => this.sound.step(x, z, v); this.winters.onHit = title.onHit;
-    addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !ui.open) this.pause(); });
+    addEventListener('keydown', (e) => { if (e.repeat || e.defaultPrevented || ui.open) return; if (e.code === 'Escape') this.pause(); else if (e.code.endsWith('Enter') && this.past()) e.preventDefault(); }); // Or the same press would choose the first thing on the next page.
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); k.mixer.sleep(); } else k.mixer.wake(); });
     addEventListener('mousemove', (e) => { if (this.where === 'title') title.watch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
     const click = () => { if (this.film && this.film.t > 0.5) this.film.g.done = true; else if (this.where === 'intro' && this.t > 0.3) this.go(); else if (this.where === 'winters' && this.t > 0.3) this.meet(); };
     // Escape gives the pointer back, and the browser keeps that key for itself: during the replay it means "skip".
-    controls.onLost = () => (this.film ? click() : this.pause()); addEventListener('pointerdown', click); addEventListener('keydown', (e) => { if ((this.where === 'winters' || (this.film && ['Space', 'Enter', 'Escape'].includes(e.code))) && !e.repeat && !ui.open) click(); });
+    controls.onLost = () => (this.film ? click() : this.pause()); addEventListener('pointerdown', click); addEventListener('keydown', (e) => { if (((this.where === 'winters' && !e.code.endsWith('Enter')) || (this.film && ['Space', 'Enter', 'Escape'].includes(e.code))) && !e.repeat && !ui.open) click(); });
     if (k.world.stadium) k.world.stadium.board.onPlate = () => { if (this.where === 'match') k.mixer.play('plate', { x: 0, z: -13, v: 1.2, wet: 0.35, delay: 0.14 }); };
     this.apply();
   }
@@ -102,7 +104,7 @@ export class App {
     const { camera, world } = this.k, set = () => { this.enter('title'); this.leave(); world.go('lake'); this.title.start(quick); world.mood('day'); this.hud(false); camera.show([0.35, 1.5, 3.0, -0.2, 1.36, 10, 35], [-0.25, 1.42, 3.5, -0.25, 1.24, 10, 35], 7); };
     if (this.play) this.swap(set, 0.2); else set();
     const learned = this.save.learned.includes(taught('first')), began = Object.keys(this.save.won).length > 0;
-    this.ui.show('title', [this.ui.menu([{ text: began ? 'Go on' : 'Play', go: () => (learned ? this.toCup() : this.first()), first: true }, ...(learned ? [{ text: 'Rally with Oda', go: () => this.together() }, { text: 'Lesson', go: () => this.first() }] : []), { text: 'Settings', go: () => this.settings(() => this.toTitle(true)) }], 'row')]);
+    this.ui.show('title', [this.ui.menu([began ? { text: 'Go on', go: () => this.toCup(), first: true } : { text: 'Play', go: () => this.first(), first: true }, ...(learned && !began ? [{ text: 'Cup', go: () => this.toCup() }] : []), ...(learned ? [{ text: 'Rally with Oda', go: () => this.together() }] : []), ...(began ? [{ text: 'Lesson', go: () => this.first() }] : []), { text: 'Settings', go: () => this.settings(() => this.toTitle(true)) }], 'row')]);
   }
 
   /** Puts the match away. */
@@ -113,7 +115,7 @@ export class App {
   private open(i: number) { return i === 0 || !!this.save.won[TOUR[i - 1].who]; }
 
   toCup(at?: Stop) {
-    const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.settle(); this.enter('cup'); this.sets = [0, 0]; this.hud(false);
+    const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.settle(); this.enter('cup'); this.sets = [0, 0]; this.hud(false); this.k.controls.live = false; this.k.controls.free(); // Here the mouse is needed to choose.
     const about = h('div', 'about'); let fresh = true;
     const show = (s: Stop) => {
       if (this.stop !== s) this.lost = 0;
@@ -150,10 +152,10 @@ export class App {
 
   // ---- the lesson
 
-  /** How it all began, once; then the lesson with Oda, behind the house. */
+  /** How it all began, until somebody has won a match; then the lesson with Oda, behind the house. */
   first() {
-    this.ui.close(); if (this.save.learned.some((q) => q.startsWith('first'))) return this.swap(() => { this.prepare(ODA, true); this.lessonOne(); }, 0.25);
-    this.swap(() => { const { world, camera, controls } = this.k; this.enter('winters'); this.leave(); soon('Oda', NAME('oda')); world.go('yard'); this.winters.start(); world.mood('dawn'); this.hud(true); void controls.lock(); camera.run(() => this.winters.shot()); }, 0.25);
+    this.ui.close(); if (Object.keys(this.save.won).length) return this.swap(() => { this.prepare(ODA, true); this.lessonOne(); }, 0.25);
+    this.swap(() => { const { world, camera, controls } = this.k; this.enter('winters'); this.leave(); soon('Oda', NAME('oda')); world.go('yard'); this.winters.start(); world.mood('dawn'); this.hud(true); this.say(SKIP('Skip the lesson')); void controls.lock(); camera.run(() => this.winters.shot()); }, 0.25);
   }
 
   /** A line of the story, or none. */
@@ -169,7 +171,7 @@ export class App {
     }, 0.2);
   }
 
-  private lessonOne() { this.teach(FIRST, () => { this.know('first'); this.toCup(); }); }
+  private lessonOne() { this.say(null); this.teach(FIRST, () => { this.know('first'); this.toCup(); }); }
 
   private know(what: string) { const id = taught(what); if (!this.save.learned.includes(id)) this.save.learned.push(id); store(this.save); }
 
@@ -183,13 +185,18 @@ export class App {
     this.then(1.3, () => { controls.live = true; p.hold = false; l.start(); });
   }
   private skip: () => void = () => {};
+  /** Enter: on to what comes after the lesson, from the first picture of the story to its last word. */
+  private past(): boolean {
+    if (this.where === 'winters' || (this.where === 'intro' && this.k.world.here === 'yard')) { this.settle(); this.say(null); this.k.controls.clear(); this.know('first'); this.toCup(); return true; }
+    if (this.where !== 'lesson') return false; const f = this.skip; this.skip = () => {}; this.k.controls.live = false; this.k.controls.clear(); f(); return true;
+  }
 
   /** What to do, with pictures of what your hands do. */
   private exercise(c: Course, b: Board) {
     const k = b.task, balls = h('div', 'dots'); this.hint.classList.toggle('big', b.now); this.say(b.now ? [pic('press'), 'Now!'] : null);
     if (k.kinds) for (const [i, q] of k.kinds.entries()) balls.append(h('span', b.ticks[i] ? 'kind on' : 'kind', h('i', b.ticks[i] ? 'dot on' : 'dot'), pic(q.pic), q.name)); else if (b.of > 1) for (let i = 0; i < b.of; i++) balls.append(h('i', i < b.done ? 'dot on' : 'dot'));
     if (k.kinds) balls.classList.add('list');
-    this.panel.replaceChildren(h('p', 'soft', c.title), ...(k.kinds ? [] : [h('div', 'pics', ...k.pics.map(pic))]), h('p', 'text', k.text), ...(k.more ? [h('p', 'soft', k.more)] : []), balls, this.noted); this.panel.classList.add('in');
+    this.panel.replaceChildren(h('p', 'soft', c.title), ...(k.kinds ? [] : [h('div', 'pics', ...k.pics.map(pic))]), h('p', 'text', k.text), ...(k.more ? [h('p', 'soft', k.more)] : []), balls, this.noted, h('p', 'soft skip', ...SKIP(c === FIRST ? 'Skip the lesson' : 'Skip the warm-up'))); this.panel.classList.add('in');
     if (b.done === 0 && !b.now) this.noted.classList.remove('in');
   }
 
@@ -220,7 +227,7 @@ export class App {
 
   private serveHint = [pic('hold'), 'Your ball. Hold to pack snow, aim with the mouse, let go.']; private catchHint = [pic('hold'), 'Into the circle, and hold.']; private threwHint = [pic('let'), 'Let go to throw along the blue lane.']; private slideHint = [pic('shift'), 'Too far to run? Slide there, with the button down.'];
   private hud(on: boolean) { this.ui.hud.style.display = on ? '' : 'none'; if (!on) { this.hint.classList.remove('in'); this.under.classList.remove('in'); this.shout.classList.remove('in'); this.name.classList.remove('in'); } }
-  private say(kids: (Node | string)[] | null) { if (kids && kids[0] !== this.hint.firstChild) this.hint.replaceChildren(...kids); this.hint.classList.toggle('in', !!kids); }
+  private say(kids: (Node | string)[] | null) { if (kids && kids[0] !== this.hint.firstChild) this.hint.replaceChildren(...kids); if (kids) this.hint.classList.toggle('aside', this.where === 'winters'); this.hint.classList.toggle('in', !!kids); }
 
   private event(e: MatchEvent, m: Match) {
     this.sound.event(e, m); const { play } = this;
