@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const WON = (...who) => Object.fromEntries(who.map((w) => [w, { score: [15, 9], rally: 14 }]));
-const SAVE = (o = {}) => ({ learned: ['first', 'bruno', 'sanna', 'pim', 'magnus', 'oda'], won: {}, lost: {}, power: null, heaviest: 0, row: 0, hers: null, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'high', pace: 1, shake: 1 }, ...o });
+const SAVE = (o = {}) => ({ learned: ['first-2', 'sanna-2', 'pim-2', 'magnus-2', 'oda-2'], won: {}, lost: {}, power: null, heaviest: 0, row: 0, hers: null, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'high', pace: 1, shake: 1 }, ...o });
 // A match that plays by itself: two computer players, the page as you see it.
 const DUEL = async ({ who, seed, wit = 0.4, hand }) => {
   const { Rival } = await import('/src/ai/rival.ts'), { STYLES } = await import('/src/ai/styles.ts'), { TOUR } = await import('/src/game/tour.ts'), app = fh.app; app.toCup(TOUR.find((s) => s.who === who)); await run(2); app.begin(); await run(0.6); if (app.where === 'lesson') app.skip(); await run(0.4); if (app.where !== 'match') app.go(); await run(1.5);

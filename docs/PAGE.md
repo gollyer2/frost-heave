@@ -22,7 +22,7 @@ Everything to paste, in the order of the form.
 
 Catch it, and it swings round your body. Let go, and it flies back: bigger, heavier, faster, and worth one point more. The longer you two keep it alive, the more it costs whoever fails. And whoever fails goes into the snowbank and leaves a hole the shape of a person that stays there for the whole match.
 
-**The ball does what your body does when it leaves your mitts.** Stand still and it flies straight. Run and it bends. Slide and it skims the snow. Jump and it goes high, or slams down.
+**The ball does what your body does when you let go.** Stand and it flies straight to where you point. Lean and it bends round your rival. Slide and it skims the snow. Jump and it goes high, or slams down.
 
 Your grandmother has thrown you into her bank every winter since you could walk. This year you have your own mitts, and there is a cup down at the lake.
 
@@ -31,16 +31,18 @@ Your grandmother has thrown you into her bank every winter since you could walk.
 | | |
 |---|---|
 | **W A S D** | run |
-| **Mouse** | aim |
-| **Left button** | press to catch, hold to swing, let go to throw |
-| **Shift** | slide |
-| **Space** | jump |
-| **Right button** or **E** | special snowball, once you have won one |
+| **Mouse** | aim, left and right |
+| **Left button** | hold to catch, keep holding to swing, let go to throw |
+| **Q** and **E** | lean: your throw bends to that side |
+| **Shift** | slide: a long reach, a low throw |
+| **Space** | jump: a high throw, or a slam on the way down |
+| **Right button** or **F** | special snowball, once you have won one |
 | **Esc** | pause, settings, all keys |
 
+- Your ball flies along the blue lane you see on the snow. For theirs, stand in the circle with the button down; the ring closes when it arrives.
 - Hit your rival: the ball's full value. Past them: half. First to 15.
-- Too heavy? Keep your hands down and let it pass. It costs half.
-- An ordinary catch pushes you back. With your back at the bank, that is the end of the rally. A perfect catch does not move you at all.
+- Too heavy? Step aside and let it pass. It costs half.
+- A heavy ball shoves you back. Catch it on striped snow, and you end in the bank. Press just as the ring closes, and it does not move you at all: a perfect catch.
 - Three perfect catches fill your special snowball: one that stops in the air, one that comes twice, one made of ice.
 
 The game teaches all of this while you play. If it is too fast, there is a slower speed in the settings.
