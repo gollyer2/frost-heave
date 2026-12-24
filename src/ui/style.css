@@ -56,11 +56,13 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 
 /* During a match */
 .hud { position: absolute; inset: 0; }
-.shout { position: absolute; left: 50%; top: 17vh; height: calc(var(--u) * 10.5); transform: translate(-50%, 0) scale(0.6); opacity: 0; }
-.shout canvas { display: block; height: 100%; }
+/* A spot on the bank behind the rival; its children stand around it. */
+.mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.shout { position: absolute; left: 0; top: calc(var(--u) * -6); height: calc(var(--u) * 10.5); transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+.shout canvas { display: block; height: 100%; filter: drop-shadow(0 0 calc(var(--u) * 0.3) rgba(243, 246, 252, 0.8)); }
 .shout.in { animation: shout var(--long, 1.5s) cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes shout { 0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -12%) scale(1); } }
-.under { position: absolute; left: 50%; top: calc(17vh + var(--u) * 9.3); transform: translateX(-50%); font-weight: 700; font-size: calc(var(--u) * 1.9); white-space: nowrap; text-shadow: 0 0 0.35em #fff, 0 0 0.35em #fff, 0 0 0.9em #fff; opacity: 0; transition: opacity 0.2s; }
+.under { position: absolute; left: 0; top: calc(var(--u) * 3); transform: translateX(-50%); font-weight: 700; font-size: calc(var(--u) * 1.75); line-height: 1.12; text-align: center; white-space: pre; text-shadow: 0 0 0.35em #fff, 0 0 0.35em #fff, 0 0 0.9em #fff; opacity: 0; transition: opacity 0.2s; }
 .under.in { opacity: 1; }
 .hint { position: absolute; left: calc(var(--u) * 3.6); bottom: 6vh; display: flex; align-items: center; gap: 0.8em; max-width: calc(var(--u) * 30); font-size: calc(var(--u) * 1.75); text-shadow: 0 0 0.35em #fff, 0 0 0.35em #fff, 0 0 0.9em #fff, 0 0 1.6em #fff; opacity: 0; transition: opacity 0.25s; }
 .hint.in { opacity: 1; }

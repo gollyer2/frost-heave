@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Coach } from '../ai/coach.ts';
 import { Partner, Still } from '../ai/home.ts';
 import { Rival } from '../ai/rival.ts';
@@ -13,7 +14,7 @@ import { newAthlete, noInput } from '../sim/athlete.ts';
 import { newBall, type Ball, type Power } from '../sim/ball.ts';
 import type { Match, MatchEvent, Why } from '../sim/match.ts';
 import { Tape, type Reel } from '../sim/tape.ts';
-import { POWER } from '../sim/tune.ts';
+import { COURT, POWER } from '../sim/tune.ts';
 import { MatchSound } from '../sound/game.ts';
 import type { Mixer } from '../sound/mixer.ts';
 import { pic, specialPicture } from '../ui/pics.ts';
@@ -39,7 +40,7 @@ const HELP = {
   buried: (n: string) => `A heavy ball pushed you into the bank ${n}. Take a few steps forward before you catch it.`, crumbled: (n: string) => `Your ball fell apart ${n}. Three turns are the most it can take.`,
 };
 /** How a name and a number of points are thrown into the snow. */
-const NAME = (who: Who) => ({ size: 230, col: DYES[who] }), NUMBER = (who: Who) => ({ size: 210, col: DYES[who], thick: 160 });
+const V = new THREE.Vector3(), NAME = (who: Who) => ({ size: 230, col: DYES[who] }), NUMBER = (who: Who) => ({ size: 210, col: DYES[who], thick: 160 });
 const times = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 /** The first look at the lake, and the northern lights before the final: from, to, seconds. */
@@ -53,14 +54,14 @@ export class App {
   ui = new Ui(); save = load(); sound: MatchSound; title: Title; winters: Winters; play: Play | null = null; stop: Stop = TOUR[0];
   where: 'title' | 'winters' | 'cup' | 'lesson' | 'intro' | 'match' | 'after' | 'home' | 'rally' = 'title'; private lesson: Lesson | null = null;
   private k: Kit; private last = 0; private t = 0; private hush = 0; private slow = 1;
-  private shout = h('div', 'shout'); private under = h('div', 'under'); private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
+  private shout = h('div', 'shout'); private under = h('div', 'under'); private mark = h('div', 'mark', this.shout, this.under); private spots: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
   /** Something that goes on in every picture of a planned scene. */
   private each: ((dt: number) => void) | null = null; /** The last ball of a match, once more. */ private film: { g: Again; t: number; end: () => void } | null = null; private served = 0; private todo: { at: number; f: () => void }[] = [];
   private rally = 0; private count = blank(); /** Matches lost to the same rival, one after the other. */ private lost = 0; /** How the last point was won. */ private why: Why = 'hit'; private missed = -9; private sets: [number, number] = [0, 0];
 
   constructor(k: Kit) {
     this.k = k; this.sound = new MatchSound(k.mixer); this.title = new Title(k.world, k.cast); this.winters = new Winters(k.world, k.cast); const { ui, title, controls } = this.all();
-    ui.hud.append(this.tally, this.tale, this.shout, this.under, this.name, this.hint, this.panel, this.charge); ui.sound = (n) => k.mixer.play(n, { v: 0.55, spread: 0.01 });
+    ui.hud.append(this.tally, this.tale, this.mark, this.name, this.hint, this.panel, this.charge); ui.sound = (n) => k.mixer.play(n, { v: 0.55, spread: 0.01 });
     title.onHit = (p, x) => { k.mixer.play(p > 0.8 ? 'bank' : p > 0.1 ? 'burst_s' : 'land', { v: 0.5 + p * 0.9, pan: -x * 0.14, wet: 0.2, spread: 0.12 }); k.camera.knock(0.1 + p * 0.55); };
     title.onStep = (x, z, v) => this.sound.step(x, z, v); this.winters.onHit = title.onHit;
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !ui.open) this.pause(); });
@@ -218,11 +219,24 @@ export class App {
     if (e.t === 'catch') { this.rally++; this.count.rally = Math.max(this.count.rally, this.rally); this.count.heavy = Math.max(this.count.heavy, e.value); if (e.perfect && e.side === 0) this.count.perfect++; }
     if (e.t === 'point') {
       this.why = e.why; this.rally = 0; const who = e.side === 0 ? 'you' : this.stop.who, mine = e.side === 0;
-      this.shout.style.setProperty('--long', '1.6s'); this.shout.replaceChildren(dyed(`+${e.points}`, NUMBER(who))); this.shout.classList.remove('in'); void this.shout.offsetWidth; this.shout.classList.add('in');
-      const half = e.why === 'past' || e.why === 'crumbled'; this.under.textContent = `${WHY[e.why]}${half && e.value > 1 ? `, half of ${e.value}` : ''}`; this.under.style.color = DYES[who]; this.under.classList.add('in'); this.then(1.45, () => this.under.classList.remove('in'));
+      const half = (e.why === 'past' || e.why === 'crumbled') && e.value > 1, them = m.a[1]; this.splash(`+${e.points}`, `${WHY[e.why]}${half ? `,\nhalf of ${e.value}` : ''}`, who, 1.6, them.fell?.x1 ?? (mine && e.why === 'past' ? e.x : them.x));
       const f = play!.players[mine ? 0 : 1].figure; this.then(0.55, () => { if (this.where !== 'title') f.play?.(Math.random() < 0.5 && f.has?.('win_b') ? 'win_b' : 'win_a'); });
     }
     if (e.t === 'over') this.over(e.side === 0);
+  }
+
+  /** Numbers are splashed on the bank behind the rival, on the side where nobody is: they must not cover whoever flies into it. */
+  private splash(number: string, words: string, who: Who, long: number, x: number) {
+    const { shout, under } = this, [me] = this.play!.match.a, own = me.fell?.x1 ?? me.x, out = words.length > 22 ? 2.85 : 2.35; this.spots[1].set((Math.abs(x) > 0.4 ? -Math.sign(x) : who === 'you' ? -1 : 1) * out, 1.72, -COURT.half);
+    // The camera turns round to show you in your own bank. There it stands beside you.
+    this.spots[0].set(own + (own > 0 ? -2.05 : 2.05), 1.75, COURT.half);
+    shout.style.setProperty('--long', `${long}s`); shout.replaceChildren(...(number ? [dyed(number, NUMBER(who))] : [])); shout.classList.remove('in'); void shout.offsetWidth; shout.classList.add('in');
+    under.textContent = words; under.style.color = DYES[who]; under.classList.add('in'); this.then(long - 0.15, () => under.classList.remove('in'));
+  }
+  /** They stay where they are when the camera moves on. */
+  private place(cam: THREE.Camera) {
+    if (!this.shout.classList.contains('in') && !this.under.classList.contains('in')) return; const v = V.copy(this.spots[cam.getWorldDirection(V).z > 0 ? 0 : 1]).project(cam); if (v.z > 1) return;
+    this.mark.style.transform = `translate(${(Math.max(-0.76, Math.min(0.76, v.x)) + 1) * 50}vw, ${(1 - Math.max(-0.6, Math.min(0.72, v.y))) * 50}vh)`;
   }
 
   /** The snowball you carry and how full its charge is. Shown only once you have one. */
@@ -344,8 +358,7 @@ export class App {
         if (e.t === 'catch') { oda.n++; soon(`${oda.n + 1}`, NUMBER(oda.n < this.save.row ? 'you' : 'oda')); p.pace = this.slow * (1 + Math.min(0.5, Math.max(0, oda.n - 10) * 0.0125)); paint(); this.tally.classList.remove('pop'); void this.tally.offsetWidth; this.tally.classList.add('pop'); }
         if (e.t === 'point') {
           const best = oda.n > this.save.row && oda.n > 1; if (best) { this.save.row = oda.n; store(this.save); }
-          if (oda.n > 1) { this.shout.style.setProperty('--long', '2s'); this.shout.replaceChildren(dyed(`${oda.n}`, NUMBER(best ? 'oda' : 'you'))); this.shout.classList.remove('in'); void this.shout.offsetWidth; this.shout.classList.add('in'); }
-          this.under.textContent = best ? 'Your longest rally so far' : `Best ${this.save.row}`; this.under.style.color = DYES[best ? 'oda' : 'you']; this.under.classList.add('in'); this.then(1.9, () => this.under.classList.remove('in'));
+          this.splash(oda.n > 1 ? `${oda.n}` : '', best ? 'Your longest\nrally so far' : `Best ${this.save.row}`, best ? 'oda' : 'you', 2, m.a[1].fell?.x1 ?? m.a[1].x);
           if (best) this.then(0.5, () => p.players[1].figure.play?.('win_a')); oda.n = 0; m.server = 1; p.pace = this.slow; this.then(1.9, paint);
         }
       };
@@ -413,7 +426,7 @@ export class App {
       const q = this.film, { g } = q; q.t += dt; this.hush = 1; g.frame(dt, now); mixer.slow = 0.45 + 0.5 * g.play.pace; this.sound.frame(g.play.match, dt, { x: stage.cam.position.x, z: stage.cam.position.z }, true, g.play.pace);
       if (g.done && !this.blow.f) this.swap(() => { this.cut(); q.end(); }, 0.22);
     } else if (this.play) { this.lesson?.frame(dt); this.each?.(this.play.paused ? 0 : dt); this.play.frame(now); this.fill(); const m = this.play.match, big = this.where === 'match' && this.big(m); if (this.where === 'match') this.say(m.phase === 'serve' && m.server === 0 && this.served < 2 && this.t > 1.2 ? this.serveHint : null); if (big && !this.hush) this.sound.hush(); this.hush = big ? 1 : 0; this.sound.frame(m, dt, { x: stage.cam.position.x, z: stage.cam.position.z }, big, this.play.pace); const s = world.stadium; if (s) s.board.show(m.score[0], m.score[1], m.balls.reduce((q, b) => Math.max(q, b.value), 0)); }
-    this.tune(); brush(0.7);
+    this.tune(); brush(0.7); this.place(stage.cam);
     const { blow } = this; if (blow.f) { blow.v += dt / blow.T; if (blow.v >= 1) this.settle(); } else blow.v = Math.max(0, blow.v - dt / (blow.T * 1.8)); stage.u.uFade.value = blow.f ? blow.v : blow.v > 0 ? 2 - blow.v : 0;
     world.stadium?.update(dt, this.where === 'title' ? 0.05 : this.sound.heat, this.hush); mixer.frame(dt); stage.render(now / 1000, dt);
   }

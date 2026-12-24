@@ -48,7 +48,7 @@ export class Bank {
         // Along the line of sight, from the face of the wall inwards, up to the first snow: k is how far sideways for every metre in.
         vec3 D=normalize(vW-cameraPosition); vec2 k=D.xy/max(D.z*uS,.16), q2=vB; float h1=0., past=dot(normalize(vWN),uSunDir), px=length(cameraPosition-vW)*.0006, lod=clamp(log2(px*${PX}.),0.,4.), hx=0., hy=0.;
         sunlit=smoothstep(-.02,.13,past); // No sun comes through the wall.
-        if(textureLod(uHole,huv(vB),5.).r>.0003){
+        if(uCut<.5&&textureLod(uHole,huv(vB),5.).r>.0003){ // The rim that is left when the camera stands in the bank has no holes: they would show as blue splinters.
           float from=max(0.,uS*(cameraPosition.z-vW.z)+vH+.03), d=from, last=from, go=(${(MOST + 0.04).toFixed(2)}-from)/26.;
           for(int i=0;i<27;i++){ if(hole(vB+k*(d-vH),lod)<=d+.0008) break; last=d; d+=go; }
           if(d>from) for(int i=0;i<6;i++){ float mid=(last+d)*.5; if(hole(vB+k*(mid-vH),lod)<=mid+.0008) d=mid; else last=mid; }
@@ -68,10 +68,10 @@ export class Bank {
     const was = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
       was.call(m, sh, r);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying float vH; varying vec2 vB; ${NOISE} ${shape}
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying float vH; varying vec2 vB; uniform float uCut; ${NOISE} ${shape}
           float bumps(vec2 p){ return gn(p*.9+uS*7.)*.34+gn(mat2(.8,.6,-.6,.8)*p*2.1+3.)*.13+gn(p*5.3)*.04; }
           vec3 at(vec3 p){ float b=bumps(p.xy+vec2(0.,p.z)); float low=smoothstep(0.,.5,p.y); return vec3(p.x,p.y*(1.+.05*(vn(vec2(p.x*.8,uS))-.5)*smoothstep(.5,1.7,p.y))+b*.25*smoothstep(1.8,3.,p.y),uS*(uHalf+p.z+b*(.35+.35*low)+.12)); }`)
-        .replace('#include <beginnormal_vertex>', 'vec3 p0=at(position); float ee=.03; float yy=position.y>2.8?0.:ee; vec3 px=at(position+vec3(ee,0.,0.))-p0, py=at(position+vec3(0.,yy,yy>0.?0.:ee))-p0; vec3 objectNormal=-uS*normalize(cross(px,py)); vH=hole(position.xy,0.)*step(position.z,.6); vB=position.xy; p0.z+=uS*vH;')
+        .replace('#include <beginnormal_vertex>', 'vec3 p0=at(position); float ee=.03; float yy=position.y>2.8?0.:ee; vec3 px=at(position+vec3(ee,0.,0.))-p0, py=at(position+vec3(0.,yy,yy>0.?0.:ee))-p0; vec3 objectNormal=-uS*normalize(cross(px,py)); vH=hole(position.xy,0.)*step(position.z,.6)*(1.-uCut); vB=position.xy; p0.z+=uS*vH;')
         .replace('#include <begin_vertex>', 'vec3 transformed=p0;');
     };
     this.mesh = new THREE.Mesh(g, m); this.mesh.receiveShadow = false; this.mesh.frustumCulled = false;
