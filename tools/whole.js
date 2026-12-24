@@ -5,9 +5,9 @@ const cv = document.querySelector('canvas'), held = {}, t0 = performance.now(); 
 const say = (s) => report.push(`${((performance.now() - t0) / 1000).toFixed(0).padStart(4)} s  ${s}`), ev = (code, on) => dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
 const key = (code, on) => { if (!!held[code] !== on) ev(code, (held[code] = on)); }, tap = (code) => { ev(code, true); ev(code, false); };
 let down = false; const button = (on) => { if (on !== down) { down = on; (on ? cv : window).dispatchEvent(new MouseEvent(on ? 'mousedown' : 'mouseup', { button: 0, bubbles: true })); } };
-const cam = () => fh.stage.cam, at = (x, z) => cam().position.clone().set(x, 0, z).project(cam());
-const aim = (x, z) => { const c = fh.controls, a = at(c.aim.x, c.aim.y), b = at(x, z), o = c.locked ? { movementX: ((b.x - a.x) / 2) * innerWidth / c.sense, movementY: ((a.y - b.y) / 2) * innerHeight / c.sense } : { clientX: ((b.x + 1) / 2) * innerWidth, clientY: ((1 - b.y) / 2) * innerHeight }; dispatchEvent(new MouseEvent('mousemove', { ...o, bubbles: true })); };
-const act = (i) => { key('KeyA', i.mx < -0.4); key('KeyD', i.mx > 0.4); key('KeyW', i.mz < -0.4); key('KeyS', i.mz > 0.4); if (i.slide) tap('ShiftLeft'); if (i.jump) tap('Space'); if (i.special) cv.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })); if (Math.hypot(fh.controls.aim.x - i.ax, fh.controls.aim.y - i.az) > 0.05) aim(i.ax, i.az); button(!!i.down); };
+const cam = () => fh.stage.cam, metres = 2 * 16.4 * Math.tan((23 * Math.PI) / 180);
+const aim = (x) => { const c = fh.controls, b = cam().position.clone().set(x, 0, -5.5).project(cam()), o = c.locked ? { movementX: ((x - c.aim) * innerHeight) / metres / c.sense, movementY: 0 } : { clientX: ((b.x + 1) / 2) * innerWidth, clientY: ((1 - b.y) / 2) * innerHeight }; dispatchEvent(new MouseEvent('mousemove', { ...o, bubbles: true })); };
+const act = (i) => { key('KeyA', i.mx < -0.4); key('KeyD', i.mx > 0.4); key('KeyW', i.mz < -0.4); key('KeyS', i.mz > 0.4); key('KeyQ', i.lean < 0); key('KeyE', i.lean > 0); if (i.slide) tap('ShiftLeft'); if (i.jump) tap('Space'); if (i.special) cv.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })); if (Math.abs(fh.controls.aim - Math.max(-4.3, Math.min(4.3, i.ax))) > 0.05) aim(i.ax); button(!!i.down); };
 
 /** Does in every exercise what it asks for. */
 function pupil() {

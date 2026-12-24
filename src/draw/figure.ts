@@ -48,7 +48,7 @@ export class Dummy implements Figure {
     this.mitts.forEach((m, i) => {
       const s = i ? 1 : -1;
       if (ball) { this.v.copy(ball).sub(this.group.position); const back = Math.hypot(this.v.x, this.v.z) || 1; m.position.set(this.v.x - (this.v.x / back) * size * 0.75 + (this.v.z / back) * s * size * 0.7, this.v.y, this.v.z - (this.v.z / back) * size * 0.75 - (this.v.x / back) * s * size * 0.7); }
-      else { const reach = a.hands === 'reach' ? 0.55 : a.hands === 'locked' ? 0.3 : 0.32; m.position.set(s * 0.26 * r, isSliding(a) ? 0.5 : 1.15, f * reach); if (a.hands === 'down') m.position.set(s * 0.6, 1.6, 0); }
+      else { const reach = a.hands === 'reach' ? 0.55 : 0.32; m.position.set(s * 0.26 * r, isSliding(a) ? 0.5 : 1.15, f * reach); if (a.hands === 'down') m.position.set(s * 0.6, 1.6, 0); }
     });
   }
 }

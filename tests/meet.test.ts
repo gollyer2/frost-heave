@@ -31,3 +31,10 @@ test('a lob over your head keeps its circle where it comes down', () => {
   const { m, b } = incoming({ value: 2, kind: 'lob', aim: 0 }), way = forecast(b); m.a[0].z = 3; const q = meet(m.a[0], b, way, 0)!; assert.ok(q.z > 4 && q.z < 6, `${q.z}`);
   let last = 0; play(m, 1.2, {}, {}, (t) => { if (b.state === 'fly' && b.y > 2.4 && b.vy < 0) { const p = meet(m.a[0], b, way, Math.round(t * 120)); assert.ok(p); last = p.z; } }); assert.ok(Math.abs(last - q.z) < 0.1);
 });
+
+test('a crystal passes you more than once: the circle always shows the next time', () => {
+  const { m, b } = incoming({ value: 3, aim: 1.6 }); b.power = 'crystal'; const way = forecast(b, 3), a = m.a[0]; a.x = -3; a.z = 6;
+  const first = way.findIndex((p) => p.z > 6) / 120, second = way.findIndex((p, k) => k > first * 120 + 5 && p.z < 6) / 120; assert.ok(first > 0.3 && second > first + 0.2, `${first} ${second}`);
+  const q = meet(a, b, way, 0)!; assert.ok(Math.abs(q.eta - first) < 0.12, `it comes in ${first.toFixed(2)} s, the circle says ${q.eta.toFixed(2)}`);
+  const late = Math.round((first + 0.1) * 120), r = meet(a, b, way, late)!; assert.ok(r, 'no circle for the way back'); assert.ok(Math.abs(r.eta - (second - late / 120)) < 0.2, `it is back in ${(second - late / 120).toFixed(2)} s, the circle says ${r.eta.toFixed(2)}`);
+});

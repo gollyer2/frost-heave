@@ -9,7 +9,7 @@ const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win6
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log('PAGE', m.type(), m.text().slice(0, 600)); }); page.on('pageerror', (e) => console.log('ERROR', String(e.stack || e).slice(0, 900)));
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 await page.goto('http://localhost:5190/');
-if (from === 'final') { await page.evaluate(() => localStorage.setItem('frost-heave-1', JSON.stringify({ learned: ['first', 'sanna', 'pim', 'magnus'], won: Object.fromEntries(['bruno', 'sanna', 'pim', 'magnus'].map((k) => [k, { score: [15, 11], rally: 9 }])), power: 'time' }))); await page.reload(); }
+if (from === 'final') { await page.evaluate(() => localStorage.setItem('frost-heave-1', JSON.stringify({ learned: ['first-2', 'sanna-2', 'pim-2', 'magnus-2'], won: Object.fromEntries(['bruno', 'sanna', 'pim', 'magnus'].map((k) => [k, { score: [15, 11], rally: 9 }])), power: 'time' }))); await page.reload(); }
 await page.evaluate((f) => { window.from = f; }, from); await page.waitForFunction(() => document.querySelector('.said')?.textContent === 'Click to begin', null, { timeout: 60000 }); await page.mouse.click(width / 2, height / 2);
 await page.evaluate(`(async()=>{${readFileSync('tools/whole.js', 'utf8')}})()`);
 let n = 0, shot = 0; const end = Date.now() + 26 * 60000;

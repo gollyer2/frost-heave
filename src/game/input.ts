@@ -21,8 +21,6 @@ export class Controls {
   locked = false;
   /** Only while a rally is played: outside of it the mouse belongs to the menus. */
   live = false;
-  /** Presses of the button do not count: the lesson waits for the right moment. */
-  mute = false;
   onLost: () => void = () => {}; /** Tell it also while nobody is playing. */ tell = false;
   private keys = new Set<string>(); private queue: { t: number; what: What }[] = []; private isDown = false; private px: number | null = null;
   private el: HTMLElement; private cam: THREE.PerspectiveCamera; private m = new THREE.Matrix4();
@@ -39,7 +37,7 @@ export class Controls {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); if (this.isDown) { this.isDown = false; add(performance.now(), 'up'); } });
-    el.addEventListener('mousedown', (e) => { if (!this.live) return; if (!this.locked) this.lock(); if (e.button === 0) { if (this.mute) return; this.isDown = true; add(e.timeStamp, 'down'); } else if (e.button === 2) add(e.timeStamp, 'special'); });
+    el.addEventListener('mousedown', (e) => { if (!this.live) return; if (!this.locked) this.lock(); if (e.button === 0) { this.isDown = true; add(e.timeStamp, 'down'); } else if (e.button === 2) add(e.timeStamp, 'special'); });
     addEventListener('mouseup', (e) => { if (e.button === 0 && this.isDown) { this.isDown = false; add(e.timeStamp, 'up'); } });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (!this.live) return; if (this.locked) this.nudge(e.movementX); else { this.px = e.clientX; this.look(); } });

@@ -100,6 +100,8 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 .mouse.press .fill, .mouse.right .fill { animation: press 1.1s steps(1) infinite; }
 .mouse.hold .fill { animation: hold 2.2s steps(1) infinite; }
 @keyframes press { 0% { opacity: 0; } 55% { opacity: 1; } 80% { opacity: 0; } }
+.mouse.let .fill { animation: let 1.8s steps(1) infinite; }
+@keyframes let { 0% { opacity: 1; } 62% { opacity: 0; } }
 @keyframes hold { 0% { opacity: 0; } 18% { opacity: 1; } 82% { opacity: 0; } }
 kbd { display: inline-grid; place-content: center; min-width: 1.75em; height: 1.75em; padding: 0 0.35em; font: inherit; font-weight: 700; font-size: 0.95em; line-height: 1; color: var(--ink); background: rgba(255, 255, 255, 0.75); border: 0.13em solid var(--ink); border-bottom-width: 0.28em; border-radius: 0.36em; }
 .wasd { display: grid; grid-template-columns: repeat(3, auto); gap: 0.18em; }

@@ -3,16 +3,16 @@ import { DYES } from '../draw/dyes.ts';
 import { paintBall } from '../draw/snowball.ts';
 
 /** What your hands do, as small drawings: a mouse whose button goes down, keys to press. */
-export type Pic = 'press' | 'hold' | 'let' | 'right' | 'move' | 'run' | 'side' | 'shift' | 'space' | 'back' | 'front';
+export type Pic = 'press' | 'hold' | 'let' | 'right' | 'move' | 'run' | 'side' | 'lean' | 'shift' | 'space' | 'back' | 'front';
 
 const L = 'M18.6 21.5V3.6C9.9 4.2 3.6 10.6 3.6 19.4v2.1Z', R = 'M21.4 21.5V3.6c8.7.6 15 7 15 15.8v2.1Z';
 const BODY = 'M20 3.2c9.6 0 16.6 6.8 16.6 16.2v17.2c0 9.4-7 16.2-16.6 16.2S3.4 46 3.4 36.6V19.4C3.4 10 10.4 3.2 20 3.2Z';
-const mouse = (what: string) => `<svg class="mouse ${what}" viewBox="0 0 40 56" aria-hidden="true"><path class="body" d="${BODY}"/>${what === 'move' ? '<path class="go" d="M20 27v20M10 37h20M20 27l-4 4M20 27l4 4M20 47l-4-4M20 47l4-4M10 37l4-4M10 37l4 4M30 37l-4-4M30 37l-4 4"/>' : `<path class="fill" d="${what === 'right' ? R : L}"/>`}<path class="line" d="${BODY}"/>${what === 'move' ? '' : '<path class="line" d="M20 3.4v18.4M3.6 21.8h32.8"/>'}</svg>`;
+const mouse = (what: string) => `<svg class="mouse ${what}" viewBox="0 0 40 56" aria-hidden="true"><path class="body" d="${BODY}"/>${what === 'move' ? '<path class="go" d="M9 34h22M9 34l5-5M9 34l5 5M31 34l-5-5M31 34l-5 5"/>' : `<path class="fill" d="${what === 'right' ? R : L}"/>`}<path class="line" d="${BODY}"/>${what === 'move' ? '' : '<path class="line" d="M20 3.4v18.4M3.6 21.8h32.8"/>'}</svg>`;
 const key = (k: string, cls = '') => `<kbd class="${cls}">${k}</kbd>`;
 
 export function pic(what: Pic): HTMLElement {
   const e = document.createElement('span'); e.className = 'pic';
-  e.innerHTML = what === 'run' ? `<span class="wasd">${key('W', 'w')}${key('A')}${key('S')}${key('D')}</span>` : what === 'side' ? key('A') + key('D') : what === 'back' ? key('S') : what === 'front' ? key('W') : what === 'shift' ? key('Shift', 'long') : what === 'space' ? key('Space', 'long') : mouse(what);
+  e.innerHTML = what === 'run' ? `<span class="wasd">${key('W', 'w')}${key('A')}${key('S')}${key('D')}</span>` : what === 'side' ? key('A') + key('D') : what === 'lean' ? key('Q') + key('E') : what === 'back' ? key('S') : what === 'front' ? key('W') : what === 'shift' ? key('Shift', 'long') : what === 'space' ? key('Space', 'long') : mouse(what);
   return e;
 }
 

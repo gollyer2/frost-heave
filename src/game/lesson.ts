@@ -50,10 +50,9 @@ export class Lesson {
 
   /** The best moment has come and nobody has pressed: the world stands still until you do. */
   private hold(m: Match) {
-    const k = this.task, c = this.play.controls; if (!c) return; const first = !!k?.waits && !this.waited && this.n === 0; c.mute = first && !this.play.still;
-    if (!first) return;
+    const k = this.task, c = this.play.controls; if (!c || !k?.waits || this.waited || this.n > 0) return;
     const b = m.balls.find((q) => (q.state === 'fly' || q.state === 'stuck') && aimedAt(q) === 0); if (this.play.still) return;
-    if (b && b.since >= 0 && m.a[0].hands === 'free' && (b.state === 'stuck' || inReach(m.a[0], b))) { c.mute = false; this.play.still = true; this.tell(true); }
+    if (b && b.since >= 0 && m.a[0].hands === 'free' && (b.state === 'stuck' || inReach(m.a[0], b))) { this.play.still = true; this.tell(true); }
   }
 
   frame(dt: number) {

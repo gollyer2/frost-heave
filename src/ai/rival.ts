@@ -183,7 +183,7 @@ export class Rival {
     if (first) best.at = m.t + first.t;
     // The mitts open a little early. Sometimes they do not open in time: a heavy or a fast ball, a long run, a stop in the air that spoils the rhythm.
     const fast = Math.hypot(b.vx, b.vz), ran = Math.abs(best.x - a.x), odds = st.fumble * (0.25 + 0.2 * b.value) * (1 + Math.max(0, fast - 13) * 0.08) * (1 + ran * 0.2) * (b.power === 'time' ? 1.6 : b.kind === 'drive' || b.kind === 'lob' ? 1 : 1.25);
-    best.off = this.rng.chance(Math.min(0.75, odds)) ? CATCH.late + this.rng.between(0.05, 0.15) : this.rng.bell(st.hand) - 0.05;
+    best.off = this.rng.chance(Math.min(0.75, odds)) ? CATCH.late + this.rng.between(0.05, 0.15) : this.rng.bell(st.hand) - st.hand;
     if (best.stance === 'stand' && !b.power && !b.echo && (b.kind === 'drive' || b.kind === 'curve') && a.slideWait <= 0 && this.rng.chance(st.slip * (heavy > 1 ? 1.4 : 0.7))) {
       best.slip = true; best.x = clamp(best.ballX, -4, 4); best.off = 0.05 + this.rng.bell(st.hand * 0.5);
     }

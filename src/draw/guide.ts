@@ -4,7 +4,7 @@ import { ahead } from '../sim/court.ts';
 import { forecast, type Spot } from '../sim/forecast.ts';
 import { meet, type Meet } from '../sim/meet.ts';
 import { AIM, CATCH, COURT, DT, PUSH, THROW, pushOf, radius } from '../sim/tune.ts';
-import { kindOf, orbit, speedFor } from '../sim/swing.ts';
+import { kindOf, newSwing, orbit, speedFor } from '../sim/swing.ts';
 import { BACK, isSliding, type Athlete } from '../sim/athlete.ts';
 import { NOISE } from './noise.ts';
 
@@ -42,7 +42,7 @@ class Lane {
   fade(to: number, dt: number, quick = 16) { const k = this.u.uK; k.value += (to - k.value) * (1 - Math.exp(-dt * quick)); this.mesh.visible = k.value > 0.01; }
 }
 
-interface Ring { m: THREE.Mesh; u: { uCol: { value: THREE.Color }; uHome: { value: number }; uIn: { value: number }; uFar: { value: number }; uOn: { value: number }; uHot: { value: number }; uK: { value: number } }; ball: Ball | null; at: THREE.Vector2; fresh: boolean }
+interface Ring { m: THREE.Mesh; u: { uCol: { value: THREE.Color }; uHome: { value: number }; uIn: { value: number }; uFar: { value: number }; uOn: { value: number }; uHot: { value: number }; uBury: { value: number }; uAt: { value: number }; uK: { value: number } }; ball: Ball | null; at: THREE.Vector2; fresh: boolean }
 
 /**
  * What only you see, all of it on the snow: where you aim and which way your ball will take, which way the
@@ -67,8 +67,8 @@ export class Guide {
     this.rail = new THREE.Mesh(plane, shader(this.uR, `varying vec2 vU; uniform vec3 uCol; uniform float uK; void main(){ float x=vU.x*4.5; float d=smoothstep(.32,.27,abs(fract(x*2.)-.5)); gl_FragColor=vec4(uCol,d*.6*uK); }`));
     this.rail.scale.set(4.5, 1, 0.07); this.rail.position.set(0, 0.016, -AIM.deep); this.rail.renderOrder = 1;
     for (let i = 0; i < 2; i++) {
-      const u = { uCol: { value: new THREE.Color() }, uHome: { value: 1.5 }, uIn: { value: 1.5 }, uFar: { value: 0 }, uOn: { value: 0 }, uHot: { value: 0 }, uK: { value: 0 } }, m = new THREE.Mesh(plane, shader(u, `varying vec2 vU; uniform vec3 uCol; uniform float uHome,uIn,uFar,uOn,uHot,uK;
-      void main(){ float l=length(vU)*${WIDE.toFixed(1)}, w=fwidth(l)*1.1, th=mix(.055,.11,uHot); float home=smoothstep(.055+w,.055,abs(l-uHome))*mix(.72,1.,uOn); float fill=smoothstep(uHome+w,uHome,l)*mix(.07,.26,uOn); float closing=smoothstep(th+w,th,abs(l-uIn))*mix(.72,1.,uOn);
+      const u = { uCol: { value: new THREE.Color() }, uHome: { value: 1.5 }, uIn: { value: 1.5 }, uFar: { value: 0 }, uOn: { value: 0 }, uHot: { value: 0 }, uBury: { value: 0 }, uAt: { value: 0 }, uK: { value: 0 } }, m = new THREE.Mesh(plane, shader(u, `varying vec2 vU; uniform vec3 uCol; uniform float uHome,uIn,uFar,uOn,uHot,uBury,uAt,uK;
+      void main(){ float l=length(vU)*${WIDE.toFixed(1)}, w=fwidth(l)*1.1, th=mix(.055,.11,uHot); float home=smoothstep(.055+w,.055,abs(l-uHome))*mix(.72,1.,uOn); float bars=smoothstep(.30,.24,abs(fract(((vU.x+vU.y)*${WIDE.toFixed(1)}+uAt)*1.4)-.5)); float fill=smoothstep(uHome+w,uHome,l)*mix(mix(.07,.26,uOn),bars*.62,uBury); float closing=smoothstep(th+w,th,abs(l-uIn))*mix(.72,1.,uOn);
         float far=uFar>0.?smoothstep(.03+w,.03,abs(l-uFar))*step(.45,fract(atan(vU.y,vU.x)*5.0930))*.7:0.; gl_FragColor=vec4(uCol,max(max(home,closing),max(fill,far))*uK); }`));
       m.scale.setScalar(WIDE); m.renderOrder = 3; this.rings.push({ m, u, ball: null, at: new THREE.Vector2(), fresh: true }); this.group.add(m);
     }
@@ -106,7 +106,7 @@ export class Guide {
 
   /** The way your ball would take if you let go now. */
   private toss(a: Athlete, foe: Athlete, held: Ball, aim: number): Spot[] {
-    const w = a.swing!, q = w.sent, b: Ball = { ...held, bands: [], power: held.power === 'crystal' ? 'crystal' : null }, kind = q?.kind ?? kindOf(a); b.x = a.x; b.z = a.z + orbit(b.value) * ahead(a.side);
+    const w = a.swing ?? newSwing(a, held, false, false), q = w.sent, b: Ball = { ...held, bands: [], power: held.power === 'crystal' ? 'crystal' : null }, kind = q?.kind ?? kindOf(a); b.x = a.x; b.z = a.z + orbit(b.value) * ahead(a.side);
     launch(b, kind, ...goal(kind, a.side, q?.ax ?? aim, 0, foe.z), speedFor(w, b.value, q?.turns ?? w.passes + w.angle / (Math.PI * 2), !!q?.clean), (q?.lean ?? a.lean) * THROW.lean);
     return forecast(b, b.power === 'crystal' ? 1.7 : 2);
   }
@@ -116,22 +116,22 @@ export class Guide {
     this.uS.uT.value = this.uW.uT.value = t; this.aim.visible = ease(this.uA.uK, show.aim ? 1 : 0); this.rail.visible = ease(this.uR.uK, show.aim ? 1 : 0);
 
     // Your throw.
-    let n = 0, deep = -AIM.deep; const w = a.swing, mine = show.path && !!held && !!w && held.state === 'held';
+    let n = 0, deep = -AIM.deep; const w = a.swing, mine = show.path && !!held && (held.state === 'pack' || !!w);
     if (mine) {
-      const all = this.toss(a, foe, held, aim), kind = w.sent?.kind ?? kindOf(a), high = kind === 'lob' || kind === 'smash', r = radius(held.value);
+      const all = this.toss(a, foe, held, aim), kind = w?.sent?.kind ?? kindOf(a), high = kind === 'lob' || kind === 'smash', r = radius(held.value);
       // What goes high or slams down ends, for the eye, where it meets the snow.
-      const down = high ? all.findIndex((p, i) => i > 6 && p.y <= r + 0.04) : -1, way = down > 0 ? all.slice(0, down + 1) : all; if (down > 0) deep = all[down].z;
+      const down = high ? all.findIndex((p, i) => i > 6 && p.y <= r + 0.04) : -1, back = all.findIndex((p) => p.vz * ahead(a.side) < 0), way = down > 0 ? all.slice(0, down + 1) : back > 2 ? all.slice(0, back) : all; if (down > 0) deep = all[down].z;
       this.mine.lay(way, Math.max(0.17, r), () => 1); this.mine.u.uFill.value = a.push > 0 ? 0.14 : 0.3;
       if (high) for (let i = 4; i < way.length && n < DOTS; i += 5) { const p = way[i]; this.s.setScalar(0.05 * (1 - (n / DOTS) * 0.4)); this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s); this.dots.setMatrixAt(n++, this.m); }
-      if (!w.sent) this.uW.uP.value = Math.min(3, w.serve ? 0 : w.passes + w.angle / (Math.PI * 2));
+      if (w && !w.sent) this.uW.uP.value = Math.min(3, w.passes + w.angle / (Math.PI * 2));
     }
     const goes = this.aim.position; goes.set(a.swing?.sent?.ax ?? aim, 0.02, Math.abs(goes.z - deep) > 6 ? deep : goes.z + (deep - goes.z) * (1 - Math.exp(-dt * 30)));
     this.mine.fade(mine ? 1 : 0, dt, mine ? 30 : 9); this.dots.count = n; this.dots.visible = n > 0; if (n) this.dots.instanceMatrix.needsUpdate = true;
-    this.turns.visible = ease(this.uW.uK, mine && !w!.serve && a.push <= 0 && !w!.sent ? 1 : 0, 18); this.turns.position.set(a.x, 0.019, a.z);
+    this.turns.visible = ease(this.uW.uK, mine && w && !w.serve && a.push <= 0 && !w.sent ? 1 : 0, 18); this.turns.position.set(a.x, 0.019, a.z);
 
     // Whatever is on its way to you: its band, the circle to stand in, and the ring that closes. An echo gets its own.
     const near = show.ring && a.hands !== 'down' ? balls.filter((b) => (b.state === 'fly' || b.state === 'stuck' || (b.state === 'wait' && b.wait < 0.45)) && aimedAt(b) === a.side) : [], main = near.find((b) => !b.echo);
-    if (main && !main.banks) { const { way } = this.wayOf(main, now), f = ahead(a.side), from = Math.max(0, way.findIndex((p) => -p.z * f > -0.4)); this.theirs.lay(way.slice(from), Math.max(0.17, radius(main.value)), (p) => Math.min(1, Math.max(0, (3 - p.y) / 0.8))); this.theirs.u.uFill.value = 0.24; }
+    if (main && !main.banks) { const { way } = this.wayOf(main, now), f = ahead(a.side), from = Math.max(0, way.findIndex((p) => -p.z * f > -0.4)), back = way.findIndex((p) => p.vz * f > 0); this.theirs.lay(way.slice(from, back > from + 2 ? back : undefined), Math.max(0.17, radius(main.value)), (p) => Math.min(1, Math.max(0, (3 - p.y) / 0.8))); this.theirs.u.uFill.value = 0.24; }
     this.theirs.fade(main && !main.banks ? 0.85 : 0, dt, main ? 20 : 12);
     for (const r of this.rings) if (r.ball && !near.includes(r.ball)) r.ball = null;
     for (const b of near) if (!this.rings.some((r) => r.ball === b)) { const r = this.rings.find((q) => !q.ball); if (r) { r.ball = b; r.fresh = true; r.u.uHot.value = 0; } }
@@ -140,10 +140,10 @@ export class Guide {
       if (b && at && at.eta > -CATCH.late) {
         const reach = at.reach + radius(b.value), low = at.reach < CATCH.reach; k = Math.min(1, (1.35 - at.eta) * 4) * (b.echo ? 0.7 : 1);
         on = Math.abs(a.x - at.x) <= (isSliding(a) ? CATCH.slideReach + radius(b.value) : reach) && Math.abs(a.z - at.z) < 0.5 ? 1 : 0; hot = Math.abs(at.eta) < CATCH.perfect * 1.6 ? on : 0;
-        u.uHome.value = reach; u.uFar.value = low ? CATCH.slideReach + radius(b.value) : 0; u.uIn.value = reach + Math.max(0, at.eta) * 2.2;
+        ease(u.uBury, b.value >= 3 && !b.banks && Math.abs(at.z) > COURT.half - pushOf(b.value) + PUSH.bury - BACK ? 1 : 0, 22); u.uHome.value = reach; u.uFar.value = low ? CATCH.slideReach + radius(b.value) : 0; u.uIn.value = reach + Math.max(0, at.eta) * 2.2;
         if (r.fresh) { r.at.set(at.x, at.z); r.fresh = false; u.uK.value = 0; } else r.at.lerp(this.v2.set(at.x, at.z), 1 - Math.exp(-dt * 40));
       }
-      const seen = ease(u.uK, Math.max(0, k), 18); ease(u.uOn, on, 25); ease(u.uHot, hot, 45); r.m.visible = seen; r.m.position.set(r.at.x, 0.018, r.at.y);
+      const seen = ease(u.uK, Math.max(0, k), 18); ease(u.uOn, on, 25); ease(u.uHot, hot, 45); r.m.visible = seen; r.m.position.set(r.at.x, 0.018, r.at.y); u.uAt.value = r.at.x + COURT.half - r.at.y;
     }
     // How far that ball would shove you: whoever stands on the stripes ends in the bank.
     const shove = main && !main.banks && main.value >= 3 ? pushOf(main.value) - PUSH.bury + BACK : 0, from = COURT.half - (shove || this.uE.uDeep.value);
