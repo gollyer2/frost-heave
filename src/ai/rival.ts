@@ -1,11 +1,11 @@
 import { inAir, isSliding, noInput, type Input } from '../sim/athlete.ts';
-import type { Ball, Kind } from '../sim/ball.ts';
+import { aimedAt, type Ball, type Kind } from '../sim/ball.ts';
 import { ahead, clamp, other, right, type Side } from '../sim/court.ts';
 import { forecast, type Spot } from '../sim/forecast.ts';
 import type { Match } from '../sim/match.ts';
 import { Rng } from '../sim/rng.ts';
 import { seen, turnOf } from '../sim/swing.ts';
-import { BODY, CATCH, COURT, JUMP, PACK, PUSH, RUN, SLIDE, radius } from '../sim/tune.ts';
+import { BODY, CATCH, COURT, JUMP, PACK, POWER, PUSH, RUN, SLIDE, radius } from '../sim/tune.ts';
 import type { Style } from './styles.ts';
 
 const EDGE = COURT.wide - 0.4;
@@ -35,6 +35,8 @@ export class Rival {
   private down = false;
   private packFor = 0;
   private wait = 0;
+  private arm = 0; // when to turn the ball special, 0 not at all
+  private echo: { ball: Ball; off: number; at: number; dodge: boolean; readAt: number } | null = null;
   private drift = 0; private driftT = 0;
   /** What the other one likes to throw, counted. */
   habits: Record<Kind, number> = { drive: 0, curve: 0, skim: 0, lob: 0, smash: 0 };
@@ -50,8 +52,9 @@ export class Rival {
         this.habits[e.kind]++;
         // Whoever counts your throws sees the usual one sooner.
         this.readAt = m.t + st.see * this.rng.between(0.85, 1.2) * (1 - st.wit * 0.55 * clamp((known - 0.3) / 0.5, 0, 1));
-        this.ball = m.balls.find((b) => b.by !== s && b.state === 'fly') ?? null; this.plan = null; this.lost = false;
-      } else if (e.t === 'point' || e.t === 'serve') { this.ball = null; this.plan = null; this.toss = null; this.wait = 0; }
+        this.ball = m.balls.find((b) => b.by !== s && b.state === 'fly') ?? null; this.plan = null; this.lost = false; this.echo = null;
+      } else if (e.t === 'glass') { this.ball = m.balls.find((b) => b.power === 'crystal' && b.state === 'fly') ?? this.ball; this.plan = null; this.lost = false; this.readAt = m.t + st.see * 0.6; }
+      else if (e.t === 'point' || e.t === 'serve' || e.t === 'shatter') { this.echo = null; this.ball = null; this.plan = null; this.toss = null; this.wait = 0; }
       else if (e.t === 'catch' && e.side === s) { this.toss = null; this.plan = null; }
     }
     if (a.hands === 'down' || m.phase === 'over') return this.done(i, false);
@@ -70,7 +73,9 @@ export class Rival {
       this.runTo(i, a, this.drift, -f * st.depth);
       return this.done(i, m.t > this.wait && Math.abs(-a.z * f - st.depth) < 1.5);
     }
-    if (this.ball && this.ball.state !== 'gone' && this.ball.by !== s && m.phase === 'rally') {
+    // An echo is still on its way although the first ball is gone again.
+    if (m.phase === 'rally' && (!this.ball || this.ball.state === 'gone' || aimedAt(this.ball) !== s)) { const e = m.balls.find((b) => b.echo && aimedAt(b) === s && b.state === 'fly'); if (e) { this.ball = e; this.plan = null; this.lost = false; this.readAt = m.t; } }
+    if (this.ball && this.ball.state !== 'gone' && this.ball.state !== 'held' && aimedAt(this.ball) === s && m.phase === 'rally') {
       if (m.t >= this.readAt) return this.take(m, i);
       this.home(m, i); // still reading, already on the way back to the middle
       return this.done(i, false);
@@ -102,6 +107,7 @@ export class Rival {
     const a = m.a[this.side], b = this.ball!, f = ahead(this.side);
     if (!this.plan && !this.lost) { this.plan = this.think(m, b); this.lost = !this.plan; this.hope = this.rng.bell(this.style.hand * 1.2); }
     const p = this.plan;
+    if (!p && (b.power === 'crystal' || b.echo)) { this.dodge(a, b, i); return this.done(i, false); } // past me costs nothing
     if (!p) {
       // Out of reach by the book. Dive for it anyway.
       this.runTo(i, a, clamp(b.x, -EDGE, EDGE), a.z);
@@ -126,12 +132,19 @@ export class Rival {
     // The hands go by what the eyes see: how long until it is there.
     const { front } = seen(a, b), gate = BODY.r + radius(b.value), v = Math.max(1, -(b.vz - a.vz) * f);
     const eta = b.since >= 0 ? -b.since : (front - gate) / v;
-    const when = b.kind === 'lob' || (b.kind === 'smash') ? left : eta;
+    const when = b.kind === 'lob' || b.kind === 'smash' || b.power === 'time' || b.echo ? left : eta;
     if (this.down) return this.done(i, a.hands === 'reach' ? this.keep() : false);
     return this.done(i, when <= -p.off);
   }
 
   private keep() { return true; }
+
+  /** Out of the way of a ball that only counts when it hits. */
+  private dodge(a: Match['a'][0], b: Ball, i: Input) {
+    const r = radius(b.value) + BODY.r + 0.4, near = forecast(b, 1.4).filter((q) => Math.abs(q.z - a.z) < 0.9); if (!near.length) return;
+    const x = near[near.length >> 1].x, room = (q: number) => Math.abs(q) < EDGE; if (Math.abs(x - a.x) > r) return;
+    const way = !room(x + r) ? -1 : !room(x - r) ? 1 : Math.sign(a.x - x) || 1; this.runTo(i, a, clamp(x + way * (r + 0.15), -EDGE, EDGE), a.z, 0.03);
+  }
 
   /** Looks along the way of the ball for the best place to take it. */
   private think(m: Match, b: Ball): Plan | null {
@@ -140,6 +153,7 @@ export class Rival {
     const heavy = PUSH.per * b.value;
     for (let k = 4; k < way.length; k += 2) {
       const q = way[k], z = q.z - f * gate; // the ball in front of the chest
+      if (q.vz * f > 0) { if (b.power === 'crystal') continue; } // never from behind
       const mine = -z * f; // metres from the line
       if (mine < COURT.line || mine > COURT.half - 0.4) continue;
       for (const stance of ['stand', 'slide', 'air'] as Stance[]) {
@@ -166,8 +180,9 @@ export class Rival {
       && (stance === 'slide' ? q.y <= CATCH.slideHigh : q.y - r >= (tall ? tall + 0.05 : CATCH.low) && q.y <= tall + CATCH.high));
     if (first) best.at = m.t + first.t;
     const fast = Math.hypot(b.vx, b.vz);
-    best.off = this.rng.bell(st.hand * (1 + Math.max(0, fast - 15) * 0.025)) - 0.004;
-    if (best.stance === 'stand' && (b.kind === 'drive' || b.kind === 'curve') && a.slideWait <= 0 && this.rng.chance(st.slip * (heavy > 1 ? 1.4 : 0.7))) {
+    // A stop in the air spoils everybody's rhythm.
+    best.off = this.rng.bell(st.hand * (1 + Math.max(0, fast - 15) * 0.025) * (b.power === 'time' ? 1.35 : 1)) - 0.004;
+    if (best.stance === 'stand' && !b.power && !b.echo && (b.kind === 'drive' || b.kind === 'curve') && a.slideWait <= 0 && this.rng.chance(st.slip * (heavy > 1 ? 1.4 : 0.7))) {
       best.slip = true; best.x = clamp(best.ballX, -4, 4); best.off = 0.06 + this.rng.bell(st.hand * 0.5);
     }
     return best;
@@ -177,7 +192,10 @@ export class Rival {
 
   private swing(m: Match, i: Input): Input {
     const a = m.a[this.side], w = a.swing!, b = m.held(this.side)!, st = this.style;
-    if (!this.toss) this.toss = this.choose(m, b);
+    if (!this.toss) { this.toss = this.choose(m, b); this.arm = a.perfects >= POWER.need && !b.power && this.rng.chance(0.35 + 0.1 * b.value) ? m.t + this.rng.between(0.08, 0.25) : 0; }
+    if (this.arm && m.t >= this.arm) { i.special = true; this.arm = 0; }
+    const e = m.balls.find((x) => x.echo && aimedAt(x) === this.side && (x.state === 'fly' || x.state === 'wait' || x.state === 'stuck'));
+    if (e) return this.second(m, i, e);
     const q = this.toss, T = turnOf(w, b.value), full = Math.PI * 2;
     i.ax = q.ax; i.az = q.az;
     const left = (a.push > 0 ? a.pushAll - a.pushT : 0) + ((full - w.angle) / full) * T + Math.max(0, q.turn - 1 - w.passes) * T;
@@ -189,6 +207,18 @@ export class Rival {
     if (w.serve) return this.done(i, false);
     // Below zero means a moment after the whoosh.
     return this.done(i, w.passes >= q.turn ? w.sincePass < -q.go : left > q.go);
+  }
+
+  /** One ball in the mitts, and its echo still coming: hold on, and press again in the same rhythm. */
+  private second(m: Match, i: Input, e: Ball): Input {
+    const a = m.a[this.side], f = ahead(this.side), q = this.toss!; i.ax = q.ax; i.az = q.az;
+    if (this.echo?.ball !== e) {
+      const gate = BODY.r + radius(e.value), hit = forecast(e).find((w) => (w.z - a.z) * f <= gate);
+      this.echo = { ball: e, off: this.rng.bell(this.style.hand * 1.15), at: m.t + (hit?.t ?? 9), dodge: this.rng.chance(0.3 - 0.2 * this.style.wit), readAt: 0 };
+    }
+    if (this.echo.dodge) { this.dodge(a, e, i); return this.done(i, true); }
+    const left = this.echo.at + this.echo.off - m.t;
+    return this.done(i, left > 0.05 || left <= 0);
   }
 
   private choose(m: Match, b: Ball): Throw {
