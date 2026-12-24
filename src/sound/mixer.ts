@@ -65,6 +65,8 @@ export class Mixer {
   }
 
   wake() { if (this.c && this.c.state !== 'running') void this.c.resume(); }
+  /** Nobody is looking: silence until they come back. */
+  sleep() { if (this.c?.state === 'running') void this.c.suspend(); }
   get on() { return this.ready && this.c?.state === 'running'; }
   /** Seconds between asking for a sound and hearing it. */
   get lag() { const c = this.c; return c ? (c.outputLatency || c.baseLatency || 0.02) : 0; }

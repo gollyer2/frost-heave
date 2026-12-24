@@ -68,6 +68,8 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 .hint.big .mouse { width: calc(var(--u) * 4.4); }
 .tally { position: absolute; left: calc(var(--u) * 3.6); top: 5vh; display: flex; flex-direction: column; opacity: 0; transition: opacity 0.3s; text-shadow: 0 0 0.3em #fff, 0 0 0.3em #fff, 0 0 0.8em #fff; }
 .tally.in { opacity: 1; }
+/* Behind it stands a dark house: the count gets a drift of snow to be written on. */
+.tally::before { content: ''; position: absolute; z-index: -1; left: calc(var(--u) * -3.6); top: -5vh; width: calc(var(--u) * 34); height: calc(var(--u) * 24); background: radial-gradient(ellipse 100% 100% at 0 0, rgba(243, 246, 252, 0.96) 0, rgba(243, 246, 252, 0.9) 48%, rgba(243, 246, 252, 0) 76%); }
 .tally b { font-size: calc(var(--u) * 7); line-height: 1.12; transform-origin: 0 60%; }
 .tally.pop b { animation: tally 0.28s ease-out; }
 @keyframes tally { 0% { transform: scale(1.28); } 100% { transform: scale(1); } }

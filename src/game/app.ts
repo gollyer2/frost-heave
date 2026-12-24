@@ -63,12 +63,12 @@ export class App {
     ui.hud.append(this.tally, this.tale, this.shout, this.under, this.name, this.hint, this.panel, this.charge); ui.sound = (n) => k.mixer.play(n, { v: 0.55, spread: 0.01 });
     title.onHit = (p, x) => { k.mixer.play(p > 0.8 ? 'bank' : p > 0.1 ? 'burst_s' : 'land', { v: 0.5 + p * 0.9, pan: -x * 0.14, wet: 0.2, spread: 0.12 }); k.camera.knock(0.1 + p * 0.55); };
     title.onStep = (x, z, v) => this.sound.step(x, z, v); this.winters.onHit = title.onHit;
-    controls.onLost = () => this.pause();
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !ui.open) this.pause(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); k.mixer.sleep(); } else k.mixer.wake(); });
     addEventListener('mousemove', (e) => { if (this.where === 'title') title.watch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
     const click = () => { if (this.film && this.film.t > 0.5) this.film.g.done = true; else if (this.where === 'intro' && this.t > 0.3) this.go(); else if (this.where === 'winters' && this.t > 0.3) this.meet(); };
-    addEventListener('pointerdown', click); addEventListener('keydown', (e) => { if ((this.where === 'winters' || (this.film && ['Space', 'Enter', 'Escape'].includes(e.code))) && !e.repeat && !ui.open) click(); });
+    // Escape gives the pointer back, and the browser keeps that key for itself: during the replay it means "skip".
+    controls.onLost = () => (this.film ? click() : this.pause()); addEventListener('pointerdown', click); addEventListener('keydown', (e) => { if ((this.where === 'winters' || (this.film && ['Space', 'Enter', 'Escape'].includes(e.code))) && !e.repeat && !ui.open) click(); });
     if (k.world.stadium) k.world.stadium.board.onPlate = () => { if (this.where === 'match') k.mixer.play('plate', { x: 0, z: -13, v: 1.2, wet: 0.35, delay: 0.14 }); };
     this.apply();
   }
@@ -252,12 +252,12 @@ export class App {
   /** The last ball once more, slowly and from the side. */
   private once(reel: Reel, winner: 0 | 1, end: () => void) {
     const { world, camera } = this.k, p = this.play!; world.keep('end'); world.give(`${reel.n % 2}`); world.powder.clear(); this.sound.alone = true;
-    const g = new Again(world, camera, p.players, reel, winner); g.play.onEvent = (e, m) => { if (e.t !== 'over') this.sound.event(e, m); }; g.play.onStep = p.onStep; this.film = { g, t: 0, end };
+    const g = new Again(world, camera, p.players, reel, winner); g.play.onEvent = (e, m) => { if (e.t !== 'over') this.sound.event(e, m); }; g.play.onStep = p.onStep; this.film = { g, t: 0, end }; this.k.controls.tell = true;
     this.say([pic('press'), 'Skip']);
   }
   /** Back to the match as it ended. */
   private cut() {
-    if (!this.film) return; const { world, mixer } = this.k, p = this.play!, { g } = this.film; this.film = null; g.play.dispose(); this.sound.alone = false; mixer.slow = 1; this.say(null);
+    if (!this.film) return; const { world, mixer } = this.k, p = this.play!, { g } = this.film; this.film = null; this.k.controls.tell = false; g.play.dispose(); this.sound.alone = false; mixer.slow = 1; this.say(null);
     world.powder.clear(); world.give('end'); for (const q of p.players) q.figure.fresh?.(); p.enter();
   }
 

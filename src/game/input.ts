@@ -19,7 +19,7 @@ export class Controls {
   live = false;
   /** Presses of the button do not count: the lesson waits for the right moment. */
   mute = false;
-  onLost: () => void = () => {};
+  onLost: () => void = () => {}; /** Tell it also while nobody is playing. */ tell = false;
   private keys = new Set<string>(); private queue: { t: number; what: What }[] = []; private isDown = false;
   private el: HTMLElement; private cam: THREE.PerspectiveCamera; private v = new THREE.Vector3(); private o = new THREE.Vector3();
 
@@ -39,7 +39,7 @@ export class Controls {
     addEventListener('mouseup', (e) => { if (e.button === 0 && this.isDown) { this.isDown = false; add(e.timeStamp, 'up'); } });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (!this.live) return; if (this.locked) this.nudge(e.movementX, e.movementY); else this.point(e.clientX, e.clientY); });
-    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && this.live) this.onLost(); });
+    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && (this.live || this.tell)) this.onLost(); });
   }
 
   async lock() {
