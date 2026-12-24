@@ -38,22 +38,24 @@ What makes it deep:
 1. Nobody crosses the blue line. The side walls are ice, so balls bounce off them. The bank behind each player is soft snow and swallows the ball.
 2. A new ball is worth 1. Every catch adds 1, up to 9. It also grows, speeds up and gets heavier.
 3. Hit your rival: you score the ball's full value. Get it past them into the bank: half, rounded up. So a dodge is a way out, at a price.
-4. Whoever lost the last rally serves, and may pack a heavier first ball (1 to 3). That is the comeback tool: no hidden help.
-5. First to 15 wins. The final is best of three. Under four seconds between rallies.
+4. Reaching counts as trying: whoever claps on nothing while the ball is within about 0.8 m is taken along by it, full value. Only hands that stay down make it a dodge.
+5. Whoever lost the last rally serves, and may pack a heavier first ball (1 to 3). That is the comeback tool: no hidden help.
+6. First to 15 wins. The final is best of three sets to 11. Under four seconds between rallies.
 
 One exchange takes about three seconds, a rally 10 to 25: read the rival's body, get in line, catch, swing, let go, win back ground.
 
-**Starting numbers, all to be tuned**
+**The numbers, after tuning** (all of them live in `src/sim/tune.ts`)
 
 | | |
 |---|---|
-| Court | 20 x 11 m |
-| Run | 7 m/s, full speed in 0.12 s |
+| Court | 20 x 9.5 m |
+| Run | 7 m/s forwards, 6.5 sideways, 5.5 backwards; full speed in 0.12 s; 60 % of it while the ball swings |
 | Slide | 4 m in 0.45 s, again after 0.7 s |
 | Jump | 0.8 s in the air |
-| Catch | 0.20 s window, perfect within 0.045 s either way, reach 1.3 m |
+| Catch | from 0.13 s before the ball arrives to 0.07 s after, perfect within 0.035 s either way; reach 1.15 m to the skin of the ball, 1.65 m in a slide |
+| Slip catch | up to 0.12 s after the ball has passed, only while sliding; the first turn is a quarter faster |
 | Missed catch | hands locked for 0.42 s, so clicking wildly loses |
-| Ball | 14 m/s, +6 % per point of value, up to about 30 m/s; radius 0.16 to 0.55 m |
+| Ball | 13.5 m/s, +4.5 % per point of value, +10 % for a perfect catch, +12 % for a clean release, +10 % for every extra turn, never above 30 m/s; radius 0.16 to 0.55 m |
 | One turn | 0.5 s for a light ball, 0.75 s for a heavy one |
 | Push back | 0.25 m per point of value, none on a perfect catch |
 
@@ -61,13 +63,13 @@ One exchange takes about three seconds, a rally 10 to 25: read the rival's body,
 
 ## Special snowballs
 
-Three perfect catches earn one. You carry one kind into a match. Each breaks one habit of the defender, all can be caught, and **a perfect catch keeps the power in the ball for you**.
+Three perfect catches earn one. You carry one kind into a match, the last one you won. Press the right button while the ball is in your mitts and it turns special. Each kind breaks one habit of the defender and all can be caught: **an ordinary catch lets the power out, a perfect one keeps it in the ball for you**.
 
 | | What it does | Habit it breaks | How to beat it | Look |
 |---|---|---|---|---|
 | **Echo Snowball** | The same throw comes again 0.6 s later. The echo counts half, and only if it hits you | "One ball" | Catch both: they merge into one heavier ball | A pale double |
-| **Time Snowball** | Stops in the air for one beat, then flies on at double speed | Rhythm | The beat is always the same length, and it ticks twice | Hangs still, snow frozen around it |
-| **Crystal Snowball** | Clear ice that bounces off the bank too, up to three times. Scores only on a hit | "Past me is over" | Its path is drawn faintly on the snow | Clear ice, dye bands inside |
+| **Time Snowball** | Stops in the air for 0.7 s just after it has crossed the line, then flies on at double speed | Rhythm | The beat is always the same length, and it ticks twice | Hangs still, snow frozen around it |
+| **Crystal Snowball** | Clear ice that bounces off both banks and breaks at the third. Whoever it strikes loses the full value, also from behind, also the one who threw it | "Past me is over" | Its path is drawn faintly on the snow | Clear ice, dye bands inside |
 
 Nothing may cover the ball, and every special is a snowball in name and behaviour.
 
@@ -84,20 +86,45 @@ Your grandmother Oda taught you this game. The first picture shows the snowbank 
 | 4 **Magnus** | Stands deep, rarely misses | Lobs, smashes, burying | Soot black | Crystal |
 | Final: **Oda** | Uses everything and waits for your favourite throw | | Beet pink | |
 
-The ending: Oda leaves her first hole in that bank, climbs out laughing and hands you the old mitts. There are no strength upgrades. Everyone has the same body and the same numbers, and only what you can do changes.
+**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, swing, let go, the five throws, a dodge and a full rally, each with a real ball in the air. In the first catch the world stands still until you press.
 
-**How rivals think:** they press the same buttons as you, see the ball with a delay, and make timing errors. Style is a set of preferences: throw, depth, number of turns, how often they slip. Oda counts your throws and leans towards your favourite. New throws are always shown and explained before the match that needs them.
+**Ending.** The cup is yours, but the game ends where it began. Oda asks for one last ball, as big as you can make it, opens her arms and leaves the first hole anyone has ever seen in her own bank. She climbs out laughing and gives you the old mitts. Until that moment nobody can knock her over behind her house: whatever would hit her, she catches. Afterwards her hole stays there, next to yours.
+
+**After that:** a rally with Oda without points. You two against the count, a little faster every time you get past ten.
+
+There are no strength upgrades. Everyone has the same body and the same numbers, and only what you can do changes.
+
+**How rivals think:** they press the same buttons as you, see the ball with a delay, and make timing errors. Style is a set of preferences: throw, depth, number of turns, how often they slip. Oda counts your throws and leans towards your favourite. Every special snowball is shown and tried in a short warm-up before the match that needs it. If you lose, the result names the mistake that cost you most points. After two defeats in a row the game offers to run slower; it never does that without asking.
 
 ## Look and sound
 
 **A white court and two colours.** Everyone's mitts are dyed. Each catch winds a band of that dye into the ball, so you can see what it is worth, and it never gets lost against the snow, which is the trap of this theme. When it bursts it paints the court. After the match you get a picture of the court from above, with every burst, trench and hole. No red or yellow dye: on snow they look like blood or worse.
 
-- **Athletes:** about six heads tall, undyed wool and canvas, oversized mitts, goggles and neck-warmers. No fingers and no stiff faces that could look wrong.
+- **Athletes:** about six heads tall, undyed wool and canvas, oversized mitts without fingers.
 - **Animation:** ready stance, run in four directions, slide, jump, land, pack, high and low catch, swing, five releases, pushed back, missed catch, knocked into the bank, climb out, win, lose. Hands stay on the ball and feet stay planted.
 - **Places:** one court kit in three settings: Oda's yard at dawn, a timber stadium in low sun, the same stadium at night with lanterns and northern lights for the final.
 - **Impacts:** a short freeze on a perfect catch, heels carving trenches, low powder that clears at once so the mark underneath shows.
 - **Sound:** the ball circles you in stereo, and the thump in the mitts gets deeper as it grows. The crowd is cowbells and mittened clapping, joins in with every catch, and goes silent while a match ball is in the air.
 - No image generators. Everything is modelled in Blender or drawn by code. Sounds are made by our own scripts, nothing downloaded.
+
+## What changed while building
+
+- **The court became narrower and the ball grows more gently** than first written down (11 m, 14 m/s, 6 %). When two computer players played each other for the first time, half of all points came from throws into a corner that nobody could have reached: the court's fault, not the players'. With 9.5 m, 13.5 m/s and 4.5 % rallies have 4 to 6 catches, now and then more than 20.
+- **"Perfect" became stricter**, 0.035 s instead of 0.045 s either way.
+- **Reaching and missing used to be a free dodge.** Now the ball takes you along.
+- **The hole in the bank** first had straight arms and looked like a cross. It is a star now.
+- **Our own ball instead of a physics engine:** bending, skimming and swinging follow the rules of the sport. The path between two steps is always checked, so nothing fast flies through anyone. A test does that at 40 m/s.
+- **Lanterns are numbers in a list, not lights of the scene.** That way day, dawn and night share one set of shaders. Together with some smaller changes this shortened the first start in Firefox from 14.6 to 8.5 seconds.
+
+**Balance, measured** with a test player of ordinary human limits (sees 0.25 s late, misses the moment by about 0.055 s), 200 matches to 15 each:
+
+| Rival | Test player wins | A match lasts |
+|---|---|---|
+| Bruno | 65 % | 70 s |
+| Sanna | 48 % | 69 s |
+| Pim | 42 % | 72 s |
+| Magnus | 31 % | 73 s |
+| Oda | 18 % | 70 s |
 
 ## What the research changed
 

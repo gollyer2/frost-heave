@@ -1,0 +1,65 @@
+# The itch.io page
+
+Everything to paste, in the order of the form.
+
+**Title:** Frost Heave
+
+**Short description:** Catch the snowball, swing it round, heave it back. Every catch makes it bigger.
+
+**Kind of project:** HTML. Upload `frost-heave.zip`, tick "This file will be played in the browser".
+**Frame:** 1280 x 720, fullscreen button on, "Click to launch in fullscreen" off, mobile friendly off.
+**Genre:** Sports. **Tags:** 3d, arcade, physics, singleplayer, snow, winter, one-button, skill-based.
+**Inputs:** keyboard, mouse. **Average session:** about half an hour. **Languages:** English.
+**Pictures:** cover `page/cover.png`, screenshots `page/1.jpg` to `page/5.jpg`.
+
+---
+
+## Description
+
+**One court, two people, one snowball.**
+
+Catch it, and it swings round your body. Let go, and it flies back: bigger, heavier, faster, and worth one point more. The longer you two keep it alive, the more it costs whoever fails. And whoever fails goes into the snowbank and leaves a hole the shape of a person that stays there for the whole match.
+
+**The ball does what your body does when it leaves your mitts.** Stand still and it flies straight. Run and it bends. Slide and it skims the snow. Jump and it goes high, or slams down.
+
+Your grandmother has thrown you into her bank every winter since you could walk. This year you have your own mitts, and there is a cup down at the lake.
+
+### How to play
+
+| | |
+|---|---|
+| **W A S D** | run |
+| **Mouse** | aim |
+| **Left button** | press to catch, hold to swing, let go to throw |
+| **Shift** | slide |
+| **Space** | jump |
+| **Right button** or **E** | special snowball, once you have won one |
+| **Esc** | pause, settings, all keys |
+
+- Hit your rival: the ball's full value. Past them: half. First to 15.
+- Too heavy? Keep your hands down and let it pass. It costs half.
+- An ordinary catch pushes you back. With your back at the bank, that is the end of the rally. A perfect catch does not move you at all.
+- Three perfect catches fill your special snowball: one that stops in the air, one that comes twice, one made of ice.
+
+The game teaches all of this while you play. If it is too fast, there is a slower speed in the settings.
+
+### What is in it
+
+A lesson behind the house, four rivals who each play their own way, a final by lantern light, one last ball, and a rally without points for as long as you two can keep it up.
+
+Runs in Chrome, Edge and Firefox on a computer with a mouse. Sound recommended: you can hear when the ball comes round.
+
+### Made for Winter GenJam 2026, theme "Snowball"
+
+The snowball is the ball, the score and the paint. It snowballs.
+
+Built with Three.js and TypeScript. Every model was made with scripts in Blender, every sound and every piece of music was made by our own programs, the lettering was drawn for this game. No downloaded pictures, sounds, models or fonts. Some of the tools that build models and sounds come from an earlier project of mine; everything in the game itself is new. The rules of the sport are tested without any drawing, and the difficulty of each rival was measured with computer players.
+
+Made together with Claude. The history of the work is recorded with Hypolayer Pylon.
+
+---
+
+## Licences of what is inside
+
+- Three.js, MIT licence, (c) three.js authors.
+- Everything else was made for this game.

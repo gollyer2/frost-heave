@@ -88,8 +88,11 @@ Fast clips are sampled at 60 per second. Names ending in `_l` / `_r` are mirror 
 | `hit` | 0.40 | no | Ball strikes the chest at 0: folds round it, feet leave the snow, ends in `buried` |
 | `buried` | 1.00 | yes | Pressed flat into a wall of snow behind: arms and legs spread like a star, a small helpless wriggle |
 | `climb` | 1.10 | no | Pulls free, shakes the snow off, `ready` |
-| `win_a`, `win_b`, `lose` | 1.80 | no | Both mitts up and a hop; mitts clapped above the head and a turn; hands on knees, out of breath |
-| `laugh`, `wave`, `beckon` | 1.80 | no | For Oda: hands on hips, whole body laughs; a wave; "come on, then" |
+| `win_a`, `lose` | 1.80 | no | Both mitts up and a hop; hands on knees, out of breath |
+| `win_b` | 1.40 | no | Mitts clapped above the head and a turn |
+| `laugh` | 1.60 | yes | For Oda: hands on hips, whole body laughs |
+| `wave`, `beckon` | 1.80, 1.40 | no | A wave; "come on, then" |
+| `give` | 2.40 | from 0.60 | Holds out the old mitts with both hands |
 
 **How the swing is built.** The game turns `Root` by exactly 360 degrees per clip at a steady rate (to the athlete's left
 for `_l`), and the clip is made in that turning frame. At 0 the athlete faces the rival. The footwork is a hammer

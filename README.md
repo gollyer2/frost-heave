@@ -12,3 +12,18 @@ A one-on-one snowball sport for the browser. Catch the snowball, swing it round,
 - `src/draw`, `src/sound`, `src/ui` show it.
 - `blender` and `tools/audio` hold the scripts that make every model, move and sound.
 - `docs/DESIGN.md` is the design, `docs/CONTRACT.md` says what models, moves and sounds have to be.
+
+## What was made here and what was not
+
+Everything you see and hear was made for this game: the sport, its code, all models, moves, textures, sounds, music and the lettering. No image generators, nothing downloaded except the libraries in `package.json`.
+
+Some of the tools that make those models and sounds were not started from nothing. They come from an earlier project of the same author and were adapted: shapes, baking and pictures in `blender` (above all `court_lib.py`, `court_fast.py`, `court_treefield.py`, `athlete_look.py`, parts of `lib.py`, `skel.py` and `pose.py`), and signal processing in `tools/audio` (`dsp.py`, `kernels.py`, parts of `materials.py` and `book.py`).
+
+## Checking it
+
+    npm test                              # rules, catching, collisions, scoring, computer players
+    node tools/bout.ts person bruno 200   # how hard a rival is, in numbers
+    node tools/whole.mjs                  # plays the whole game by itself, about ten minutes, with pictures
+    node tools/ff.mjs NAME "steps"        # drives the Firefox that is installed
+
+The last two need `npm run dev`.
