@@ -61,11 +61,13 @@ export const AIR = { uAirUp: { value: new THREE.Color() }, uAirMid: { value: new
 const LAMPS = new Float32Array(28), REACH = 11.5, LAMP = new THREE.Color('#ffb26a');
 (THREE.ShaderLib.physical.uniforms as Record<string, THREE.IUniform>).uLamp = { value: LAMPS };
 THREE.ShaderChunk.lights_pars_begin += '\nuniform vec4 uLamp[7];';
+/** The one line in which a lantern shines on something. */
+export const LAMPLIGHT = 'RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);';
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', `IncidentLight directLight;
 #ifdef STANDARD
   for (int i = 0; i < int(uLamp[6].x); i++) {
     vec3 lampWay = uLamp[i].xyz - geometryPosition; float lampFar = length(lampWay), lampEnd = clamp(1. - pow4(lampFar / ${REACH}), 0., 1.);
-    if (lampEnd > 0.) { directLight.direction = lampWay / lampFar; directLight.color = uLamp[6].yzw * uLamp[i].w * lampEnd * lampEnd / max(lampFar * lampFar, .01); directLight.visible = true; RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
+    if (lampEnd > 0.) { directLight.direction = lampWay / lampFar; directLight.color = uLamp[6].yzw * uLamp[i].w * lampEnd * lampEnd / max(lampFar * lampFar, .01); directLight.visible = true; ${LAMPLIGHT} }
   }
 #endif`);
 

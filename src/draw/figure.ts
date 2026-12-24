@@ -21,6 +21,8 @@ export interface Figure {
   /** Joy, defeat, a wave. */
   play?(clip: string, loop?: boolean): void;
   has?(clip: string): boolean;
+  /** Forgets what it was doing: it stands somewhere else now. */
+  fresh?(): void;
   update(a: Athlete, p: Pose, ball: THREE.Vector3 | null, size: number, dt: number): void;
 }
 

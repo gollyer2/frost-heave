@@ -55,6 +55,12 @@ export class Match {
     this.target = o.target ?? POINTS.target;
   }
 
+  /** The same match once more, from here on. What happens in one does not touch the other. */
+  copy(): Match {
+    const m = new Match(), all = Object.entries(this).filter(([, v]) => typeof v !== 'function');
+    return Object.assign(m, structuredClone(Object.fromEntries(all)));
+  }
+
   /** The ball this athlete holds. */
   held(s: Side): Ball | undefined {
     return this.balls.find((b) => b.by === s && (b.state === 'held' || b.state === 'pack'));

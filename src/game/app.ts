@@ -11,12 +11,14 @@ import type { World } from '../draw/world.ts';
 import { brush, dyed, forget, soon } from '../draw/yarn.ts';
 import { newAthlete, noInput } from '../sim/athlete.ts';
 import { newBall, type Ball, type Power } from '../sim/ball.ts';
-import type { Match, MatchEvent } from '../sim/match.ts';
+import type { Match, MatchEvent, Why } from '../sim/match.ts';
+import { Tape, type Reel } from '../sim/tape.ts';
 import { POWER } from '../sim/tune.ts';
 import { MatchSound } from '../sound/game.ts';
 import type { Mixer } from '../sound/mixer.ts';
 import { pic, specialPicture } from '../ui/pics.ts';
 import { h, Ui } from '../ui/ui.ts';
+import { Again } from './again.ts';
 import type { Camera, Shot } from './camera.ts';
 import type { Controls } from './input.ts';
 import { Lesson, type Board } from './lesson.ts';
@@ -53,8 +55,8 @@ export class App {
   private k: Kit; private last = 0; private t = 0; private hush = 0; private slow = 1;
   private shout = h('div', 'shout'); private under = h('div', 'under'); private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
   /** Something that goes on in every picture of a planned scene. */
-  private each: ((dt: number) => void) | null = null; private served = 0; private todo: { at: number; f: () => void }[] = [];
-  private rally = 0; private count = blank(); /** Matches lost to the same rival, one after the other. */ private lost = 0; private missed = -9; private sets: [number, number] = [0, 0];
+  private each: ((dt: number) => void) | null = null; /** The last ball of a match, once more. */ private film: { g: Again; t: number; end: () => void } | null = null; private served = 0; private todo: { at: number; f: () => void }[] = [];
+  private rally = 0; private count = blank(); /** Matches lost to the same rival, one after the other. */ private lost = 0; /** How the last point was won. */ private why: Why = 'hit'; private missed = -9; private sets: [number, number] = [0, 0];
 
   constructor(k: Kit) {
     this.k = k; this.sound = new MatchSound(k.mixer); this.title = new Title(k.world, k.cast); this.winters = new Winters(k.world, k.cast); const { ui, title, controls } = this.all();
@@ -65,8 +67,8 @@ export class App {
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat && !ui.open) this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     addEventListener('mousemove', (e) => { if (this.where === 'title') title.watch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
-    const click = () => { if (this.where === 'intro' && this.t > 0.3) this.go(); else if (this.where === 'winters' && this.t > 0.3) this.meet(); };
-    addEventListener('pointerdown', click); addEventListener('keydown', (e) => { if (this.where === 'winters' && !e.repeat && !ui.open) click(); });
+    const click = () => { if (this.film && this.film.t > 0.5) this.film.g.done = true; else if (this.where === 'intro' && this.t > 0.3) this.go(); else if (this.where === 'winters' && this.t > 0.3) this.meet(); };
+    addEventListener('pointerdown', click); addEventListener('keydown', (e) => { if ((this.where === 'winters' || (this.film && ['Space', 'Enter', 'Escape'].includes(e.code))) && !e.repeat && !ui.open) click(); });
     if (k.world.stadium) k.world.stadium.board.onPlate = () => { if (this.where === 'match') k.mixer.play('plate', { x: 0, z: -13, v: 1.2, wet: 0.35, delay: 0.14 }); };
     this.apply();
   }
@@ -98,7 +100,7 @@ export class App {
   }
 
   /** Puts the match away. */
-  private leave() { this.play?.dispose(); this.play = null; this.title.stop(); this.winters.stop(); }
+  private leave() { this.cut(); this.play?.dispose(); this.play = null; this.title.stop(); this.winters.stop(); }
 
   // ---- the cup
 
@@ -131,7 +133,7 @@ export class App {
     const p = (this.play = new Play(world, camera, controls, [{ figure: you, dye: dyeOf('you'), brain: null }, { figure: them, dye: dyeOf(s.who), brain: new Rival(1, STYLES[s.who], Math.floor(Math.random() * 1e6)) }], { first: 0, target: s.target })); world.mood(yard ? 'dawn' : s.mood);
     p.match.powers = [this.own(), (STYLES[s.who] as Style).powers ?? []];
     forget(DYES.you, DYES[s.who]); soon(s.name, NAME(s.who)); if (!yard) for (let i = 1; i <= 9; i++) for (const w of ['you', s.who] as Who[]) soon(`+${i}`, NUMBER(w));
-    p.hold = true; p.pace = this.slow; p.onEvent = (e, m) => this.event(e, m); p.onStep = (_, x, z, v) => this.sound.step(x, z, v); world.stadium?.dyes(dyeOf('you'), dyeOf(s.who)); this.rally = 0; if (!this.sets[0] && !this.sets[1]) this.count = blank(); controls.clear();
+    p.hold = true; p.pace = this.slow; p.tape = yard ? null : new Tape(); p.onEvent = (e, m) => this.event(e, m); p.onStep = (_, x, z, v) => this.sound.step(x, z, v); world.stadium?.dyes(dyeOf('you'), dyeOf(s.who)); this.rally = 0; if (!this.sets[0] && !this.sets[1]) this.count = blank(); controls.clear();
   }
 
   // ---- the lesson
@@ -208,12 +210,14 @@ export class App {
 
   private event(e: MatchEvent, m: Match) {
     this.sound.event(e, m); const { play } = this;
+    // Any ball that can end the match may be shown again, on the snow as it was before.
+    if ((e.t === 'pack' || e.t === 'catch' || e.t === 'merge') && play!.tape) { const v = e.t === 'pack' ? m.pack : m.balls.reduce((q, b) => Math.max(q, b.value), 0); if (Math.max(...m.score) + v + 1 >= m.target) this.k.world.keep(`${play!.tape.n % 2}`); }
     if (e.t === 'throw' && e.side === 0) this.served++;
     if (e.t === 'miss' && e.side === 0) this.missed = m.t;
     if (e.t === 'point' && e.side === 1) this.count[e.why === 'buried' || e.why === 'crumbled' ? e.why : m.t - this.missed < 0.6 ? 'early' : e.why === 'hit' ? 'late' : 'past']++;
     if (e.t === 'catch') { this.rally++; this.count.rally = Math.max(this.count.rally, this.rally); this.count.heavy = Math.max(this.count.heavy, e.value); if (e.perfect && e.side === 0) this.count.perfect++; }
     if (e.t === 'point') {
-      this.rally = 0; const who = e.side === 0 ? 'you' : this.stop.who, mine = e.side === 0;
+      this.why = e.why; this.rally = 0; const who = e.side === 0 ? 'you' : this.stop.who, mine = e.side === 0;
       this.shout.style.setProperty('--long', '1.6s'); this.shout.replaceChildren(dyed(`+${e.points}`, NUMBER(who))); this.shout.classList.remove('in'); void this.shout.offsetWidth; this.shout.classList.add('in');
       const half = e.why === 'past' || e.why === 'crumbled'; this.under.textContent = `${WHY[e.why]}${half && e.value > 1 ? `, half of ${e.value}` : ''}`; this.under.style.color = DYES[who]; this.under.classList.add('in'); this.then(1.45, () => this.under.classList.remove('in'));
       const f = play!.players[mine ? 0 : 1].figure; this.then(0.55, () => { if (this.where !== 'title') f.play?.(Math.random() < 0.5 && f.has?.('win_b') ? 'win_b' : 'win_a'); });
@@ -223,7 +227,7 @@ export class App {
 
   /** The snowball you carry and how full its charge is. Shown only once you have one. */
   private fill() {
-    const p = this.play, own = p?.match.powers[0][0], a = p?.match.a[0], n = a?.perfects ?? 0, held = p?.match.held(0), full = n >= POWER.need, now = own && this.where !== 'intro' && this.ui.hud.style.display !== 'none' ? `${own}${n}${full && held?.state === 'held' && !held.power}` : '';
+    const p = this.play, own = p?.match.powers[0][0], a = p?.match.a[0], n = a?.perfects ?? 0, held = p?.match.held(0), full = n >= POWER.need, now = own && (this.where === 'match' || this.where === 'lesson') && this.ui.hud.style.display !== 'none' ? `${own}${n}${full && held?.state === 'held' && !held.power}` : '';
     if (now === this.charged) return; const was = this.charged; this.charged = now; this.charge.classList.toggle('in', !!now); if (!now || !own) return;
     this.charge.classList.toggle('full', full); this.charge.classList.toggle('use', now.endsWith('true'));
     const im = h('img'); im.src = PICTURES[own] ??= specialPicture(own); im.alt = NAMES[own];
@@ -234,15 +238,27 @@ export class App {
   private big(m: Match) { const v = m.balls.reduce((q, b) => Math.max(q, b.value), 0); return m.phase === 'rally' && v > 1 && m.score.some((s) => s + v >= m.target); }
 
   private over(won: boolean) {
-    const { controls, camera, mixer } = this.k, m = this.play!.match, s = this.stop; this.enter('after'); this.missed = -9; controls.live = false; controls.clear(); this.say(null); this.then(1.45, () => this.under.classList.remove('in')); this.sets[won ? 0 : 1]++; const done = Math.max(...this.sets) >= s.sets, gift = won && done && s.gives && !this.save.won[s.who] ? s.gives : null; if (gift) this.save.power = gift;
+    const { controls, camera, mixer } = this.k, p = this.play!, m = p.match, s = this.stop, last = p.tape && this.why !== 'crumbled' ? p.tape.last() : null; this.enter('after'); this.missed = -9; controls.live = false; controls.clear(); this.say(null); this.then(1.45, () => this.under.classList.remove('in')); this.sets[won ? 0 : 1]++; const done = Math.max(...this.sets) >= s.sets, gift = won && done && s.gives && !this.save.won[s.who] ? s.gives : null; if (gift) this.save.power = gift;
     if (done) this.lost = won ? 0 : this.lost + 1;
     if (!done) { /* the next set decides */ } else if (won) { const was = this.save.won[s.who], w = { score: [...(s.sets > 1 ? this.sets : m.score)] as [number, number], rally: this.count.rally }; if (!was || w.score[1] < was.score[1]) this.save.won[s.who] = w; } else this.save.lost[s.who] = (this.save.lost[s.who] ?? 0) + 1;
     this.save.heaviest = Math.max(this.save.heaviest, this.count.heavy); store(this.save);
-    const a = m.a[won ? 0 : 1], f = won ? -1 : 1;
-    this.then(1.6, () => this.shout.classList.remove('in'));
-    this.then(1.7, () => { camera.show([a.x - 1.3 * f, 1.1, a.z + 3.3 * f, a.x, 1.05, a.z, 40], [a.x + 0.9 * f, 1.5, a.z + 3.0 * f, a.x, 1.12, a.z, 38], 3, 0.7); this.play!.players[won ? 0 : 1].figure.play?.('win_a'); mixer.play(won ? 'match_won' : 'match_lost', { v: 0.8, delay: 0.1 }); });
-    this.then(2.5, () => this.play!.players[won ? 1 : 0].figure.play?.('lose'));
-    this.then(4.2, () => { controls.free(); this.hud(false); camera.show([-13, 18, -10.5, 0, 0, -8.8, 45], [-11.5, 20, -9.6, 0.6, 0, -8.8, 45], 14, 2.2); if (done) this.result(won, m, gift); else this.between(won, m); });
+    const a = m.a[won ? 0 : 1], f = won ? -1 : 1, film = done && last, bow = (glide: number) => { camera.show([a.x - 1.3 * f, 1.1, a.z + 3.3 * f, a.x, 1.05, a.z, 40], [a.x + 0.9 * f, 1.5, a.z + 3.0 * f, a.x, 1.12, a.z, 38], 3, glide); p.players[won ? 0 : 1].figure.play?.('win_a'); mixer.play(won ? 'match_won' : 'match_lost', { v: 0.8, delay: 0.1 }); this.sound.heat = 1;
+      this.then(0.8, () => p.players[won ? 1 : 0].figure.play?.('lose')); this.then(1.7, () => p.players[won ? 0 : 1].figure.play?.('win_b'));
+      this.then(2.5, () => { controls.free(); this.hud(false); camera.show([-13, 18, -10.5, 0, 0, -8.8, 45], [-11.5, 20, -9.6, 0.6, 0, -8.8, 45], 14, 2.2); if (done) this.result(won, m, gift); else this.between(won, m); });
+    };
+    this.then(film ? 1.2 : 1.6, () => { this.shout.classList.remove('in'); if (film) this.under.classList.remove('in'); }); if (film) this.then(1.3, () => this.swap(() => this.once(film, won ? 0 : 1, () => bow(0)), 0.22)); else this.then(1.7, () => bow(0.7));
+  }
+
+  /** The last ball once more, slowly and from the side. */
+  private once(reel: Reel, winner: 0 | 1, end: () => void) {
+    const { world, camera } = this.k, p = this.play!; world.keep('end'); world.give(`${reel.n % 2}`); world.powder.clear(); this.sound.alone = true;
+    const g = new Again(world, camera, p.players, reel, winner); g.play.onEvent = (e, m) => { if (e.t !== 'over') this.sound.event(e, m); }; g.play.onStep = p.onStep; this.film = { g, t: 0, end };
+    this.say([pic('press'), 'Skip']);
+  }
+  /** Back to the match as it ended. */
+  private cut() {
+    if (!this.film) return; const { world, mixer } = this.k, p = this.play!, { g } = this.film; this.film = null; g.play.dispose(); this.sound.alone = false; mixer.slow = 1; this.say(null);
+    world.powder.clear(); world.give('end'); for (const q of p.players) q.figure.fresh?.(); p.enter();
   }
 
   /** Between two sets of the final. */
@@ -311,6 +327,7 @@ export class App {
     void oda; const { camera, controls } = this.k, x = p.match.a[1].x; this.ended = true; this.tell(''); controls.free(); this.hud(false); camera.show([x + 3.6, 1.8, -5.4, x - 2.7, 1.5, -9.4, 44], [x + 4.6, 3.6, 0.4, x - 5.2, 1.7, -13, 44], 14, 2);
     const won = Object.values(this.save.won), row = (a: string, b: string) => [h('span', '', a), h('b', '', b)];
     this.ui.show('sheet end', [h('div', 'in-sheet', h('h2', '', 'The cup is yours'), h('div', 'stats', ...row('Longest rally', times(Math.max(0, ...won.map((w) => w.rally)), 'catch', 'catches')), ...row('Heaviest ball', `${this.save.heaviest}`), ...row('Holes in her bank', '1')),
+      h('p', '', 'Too easy? In the settings the game now also runs at 115 % speed.'),
       h('p', 'soft', 'Frost Heave was made for Winter GenJam 2026. Every figure, sound and tune was made for this game.'),
       this.ui.menu([{ text: 'Rally with Oda', go: () => this.together(), first: true }, { text: 'Back to the cup', go: () => this.toCup() }, { text: 'Title', go: () => this.toTitle() }]))], () => this.toTitle());
   }
@@ -354,7 +371,8 @@ export class App {
     ui.show('veil', [h('div', 'mid', h('h2', '', 'Settings'), h('div', 'set',
       ...slide('Sound', s.sound, 0, 1, (v) => (s.sound = v), pc), ...slide('Music', s.music, 0, 1, (v) => (s.music = v), pc), ...slide('Mouse speed', s.sense, 0.3, 2.5, (v) => (s.sense = v), pc), ...slide('Shaking picture', s.shake, 0, 1, (v) => (s.shake = v), pc),
       ...pick<QualityName | 'auto'>('Picture', [['auto', 'By itself'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], () => s.quality, (v) => (s.quality = v)),
-      ...pick('Speed of the game', [[1, 'Full'], [0.85, '85 %'], [0.7, '70 %']], () => s.pace, (v) => (s.pace = v))),
+      // Whoever has won the cup may want more.
+      ...pick('Speed of the game', [...(this.save.won.oda ? [[1.15, '115 %'] as [number, string]] : []), [1, 'Full'], [0.85, '85 %'], [0.7, '70 %']], () => s.pace, (v) => (s.pace = v))),
       ui.menu([{ text: 'Done', go: back, first: true }]))], back);
   }
 
@@ -367,6 +385,7 @@ export class App {
     // Everything that has to be compiled is asked for at once and before the first picture; the graphics card then works on all of it side by side.
     m.step(noInput(0), noInput(1)); p.advance(9, performance.now()); p.draw(1 / 60); world.stadium?.update(0, 0.5, 0); stage.prepare(); await stage.ready();
     for (let i = 0; i < 4; i++) { world.powder.lump(0, 1, 0, 0, 1, 0, 8, 1, 0.1, dyeOf('bruno')); world.powder.puff(0, 1, 0, 0, 1, 0, 1, 1); camera.show(i % 2 ? [-9, 7, 14, 0, 0, -6, 60] : [0, 4, -13, 0, 1, 8, 60]); p.match.step(noInput(0), noInput(1)); p.advance(9, performance.now()); p.draw(1 / 60); world.stadium?.update(1 / 60, 0.5, 0); stage.render(0); await next(); }
+    for (const n of ['0', '1', 'end']) world.keep(n); world.give('end'); world.update(0, stage.cam.position); await next();
     world.mood('night'); stage.render(0); await next(); world.go('yard'); world.mood('dawn'); for (let i = 0; i < 2; i++) { stage.render(0); await next(); } world.go('lake'); world.mood('day');
     for (const v of all) world.scene.remove(v.group);
     // Sheets and the panel of the lesson as well: a browser takes its time over the first of each kind.
@@ -378,7 +397,7 @@ export class App {
   /** Music follows what happens: another layer the longer the ball lives, and silence for the ball that can decide it. */
   private tune() {
     const x = this.k.mixer, w = this.where, m = this.play?.match; if (w === 'title' || !m) return x.score({ music_title: w === 'winters' ? 0.7 : 1 }); if (w === 'home') return x.score(this.ended ? { music_end: 1 } : { music_title: 0.35 }); if (w === 'rally') { const v = this.tally.firstChild ? +(this.tally.firstChild.textContent ?? 0) : 0; return x.score({ music_match_1: 0.7, music_match_2: Math.min(1, v / 8), music_match_3: Math.max(0, Math.min(1, (v - 8) / 8)) }); } if (w === 'cup' || w === 'lesson') return x.score({ music_title: w === 'cup' ? 0.75 : 0.4 });
-    if (w === 'after' && this.t > 1.2) return x.score({ music_title: this.t > 4 ? 0.6 : 0 });
+    if (w === 'after' && this.t > 1.2) return x.score({ music_title: this.t > 4 && !this.film ? 0.6 : 0 });
     const n = this.stop.sets > 1 ? 'music_final' : 'music_match', v = m.phase === 'rally' ? m.balls.reduce((q, b) => Math.max(q, b.value), 0) : 0, up = (a: number, b: number) => Math.max(0, Math.min(1, (v - a) / (b - a)));
     x.score({ [`${n}_1`]: this.hush ? 0 : 0.8, [`${n}_2`]: this.hush ? 0 : up(2, 4), [`${n}_3`]: this.hush ? 0 : up(4, 6) });
   }
@@ -390,9 +409,12 @@ export class App {
     if (!p?.paused) { this.t += dt; for (let i = 0; i < this.todo.length; i++) if (this.todo[i].at <= this.t) { const [q] = this.todo.splice(i--, 1); q.f(); } }
     if (this.where === 'title') { this.title.frame(dt); camera.update({ x: 0, y: 0, z: 0 }, 1, dt, null); world.update(dt, stage.cam.position); mixer.loop('wind_loop', 0.3); }
     else if (this.where === 'winters' && !this.play) { const q = this.winters; q.frame(dt); this.tell(['', 'Every winter since you could walk,', 'she has thrown you into this bank.'][q.words]); camera.update({ x: 0, y: 0, z: 0 }, 1, dt, null); world.update(dt, stage.cam.position); mixer.loop('wind_loop', 0.3); if (q.done) this.meet(); }
-    else if (this.play) { this.lesson?.frame(dt); this.each?.(this.play.paused ? 0 : dt); this.play.frame(now); this.fill(); const m = this.play.match, big = this.where === 'match' && this.big(m); if (this.where === 'match') this.say(m.phase === 'serve' && m.server === 0 && this.served < 2 && this.t > 1.2 ? this.serveHint : null); if (big && !this.hush) this.sound.hush(); this.hush = big ? 1 : 0; this.sound.frame(m, dt, { x: stage.cam.position.x, z: stage.cam.position.z }, big); const s = world.stadium; if (s) s.board.show(m.score[0], m.score[1], m.balls.reduce((q, b) => Math.max(q, b.value), 0)); }
+    else if (this.film) {
+      const q = this.film, { g } = q; q.t += dt; this.hush = 1; g.frame(dt, now); mixer.slow = 0.45 + 0.5 * g.play.pace; this.sound.frame(g.play.match, dt, { x: stage.cam.position.x, z: stage.cam.position.z }, true, g.play.pace);
+      if (g.done && !this.blow.f) this.swap(() => { this.cut(); q.end(); }, 0.22);
+    } else if (this.play) { this.lesson?.frame(dt); this.each?.(this.play.paused ? 0 : dt); this.play.frame(now); this.fill(); const m = this.play.match, big = this.where === 'match' && this.big(m); if (this.where === 'match') this.say(m.phase === 'serve' && m.server === 0 && this.served < 2 && this.t > 1.2 ? this.serveHint : null); if (big && !this.hush) this.sound.hush(); this.hush = big ? 1 : 0; this.sound.frame(m, dt, { x: stage.cam.position.x, z: stage.cam.position.z }, big, this.play.pace); const s = world.stadium; if (s) s.board.show(m.score[0], m.score[1], m.balls.reduce((q, b) => Math.max(q, b.value), 0)); }
     this.tune(); brush(0.7);
-    const { blow } = this; if (blow.f) { blow.v += dt / blow.T; if (blow.v >= 1) this.settle(); } else blow.v = Math.max(0, blow.v - dt / (blow.T * 1.8)); stage.u.uFade.value = blow.v;
+    const { blow } = this; if (blow.f) { blow.v += dt / blow.T; if (blow.v >= 1) this.settle(); } else blow.v = Math.max(0, blow.v - dt / (blow.T * 1.8)); stage.u.uFade.value = blow.f ? blow.v : blow.v > 0 ? 2 - blow.v : 0;
     world.stadium?.update(dt, this.where === 'title' ? 0.05 : this.sound.heat, this.hush); mixer.frame(dt); stage.render(now / 1000, dt);
   }
 }

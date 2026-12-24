@@ -17,6 +17,8 @@ const PROFILE: [number, number][] = [[-0.42, 0], [-0.26, 0.1], [-0.12, 0.28], [-
  */
 export class Bank {
   mesh: THREE.Mesh; map: THREE.WebGLRenderTarget; side: Side;
+  /** Somebody else has painted its map. */
+  touched() { this.stale = true; }
   u: Record<string, THREE.IUniform>;
   private cam: THREE.OrthographicCamera; private press: THREE.ShaderMaterial; private pressSkin: THREE.ShaderMaterial; private wipe = true; private stale = true; private scene = new THREE.Scene(); private dot: THREE.Mesh;
   /** The pressed shape with a soft, broken edge: what the wall is drawn from. */
@@ -39,7 +41,8 @@ export class Bank {
     const shape = `uniform sampler2D uHole; uniform vec2 uWide; uniform float uS,uHalf;
       vec2 huv(vec2 p){ return vec2(p.x/uWide.x+.5,p.y/uWide.y); }
       float hole(vec2 p,float lod){ return textureLod(uHole,huv(p),lod).r; }
-      float grain(vec3 p){ return vn3(p)+vn3(p*2.7+5.)*.45; }`;
+      float grain(vec3 p){ return vn3(p)+vn3(p*2.7+5.)*.45; }
+      float crust(vec2 p){ return .5+gn(p*1.6)*.62+gn(mat2(.8,.6,-.6,.8)*p*3.9)*.27+gn(mat2(.6,-.8,.8,.6)*p*9.7)*.12+(vn(p*27.)-.5)*.07+(vn(p*63.)-.5)*.045; }`;
     snowy(m, this.u, /* glsl */ `
         if(uCut>.5&&vW.y>.34+vn(vec2(vW.x*3.,1.))*.1) discard;
         // Along the line of sight, from the face of the wall inwards, up to the first snow: k is how far sideways for every metre in.
@@ -55,18 +58,18 @@ export class Bank {
           float front=-uSunDir.z*uS; if(h1>.01&&front>.05){ vec2 ks=uSunDir.xy/front; float go2=h1/20., dark=0.; for(int i=0;i<20;i++){ float t=go2*(float(i)+.6); dark=max(dark,h1-t-hole(q2+ks*t,lod)); } sunlit*=1.-smoothstep(.0,.04,dark); }
         }
         // The slope of the wall itself, then the hollow in it, whose sides face its middle, then the crumbs.
-        vec3 sm=normalize(vWN); float g0=relief(q2*1.3); vec2 gr=vec2(relief(q2*1.3+vec2(.03,0.))-g0,relief(q2*1.3+vec2(0.,.03))-g0);
+        vec3 sm=normalize(vWN); float g0=crust(q2*1.3); vec2 gr=vec2(crust(q2*1.3+vec2(.03,0.))-g0,crust(q2*1.3+vec2(0.,.03))-g0);
         wn=normalize(sm/max(abs(sm.z),.25)+vec3(hx,hy,0.)); float inside=smoothstep(.004,.05,h1); wn=normalize(wn+vec3(-gr.x,-gr.y*.6,0.)*.8*(1.-inside));
         if(inside>0.){ // Broken snow is rough in every direction, also into the wall.
           vec3 p3=vec3(q2,h1)*21., s3=vec3(.3,0.,0.); float c0=grain(p3); vec3 g3=vec3(grain(p3+s3.xyy),grain(p3+s3.yxy),(grain(p3+s3.yyx))*1.)-c0; g3.z*=uS; wn=normalize(wn-(g3-wn*dot(g3,wn))*1.5*inside); }
         // The deeper and narrower, the less sky: dark blue, and no lantern reaches in.
         float deep=clamp((h1-hole(q2,3.))*.9+(h1-hole(q2,4.6))*1.7+(h1-hole(q2,6.))*.7+h1*.35,0.,1.); deep=1.-exp(-deep*2.6); shade=1.-deep*.8; lamplit=1.-smoothstep(.0,.16,h1)*.94;
-        tint=mix(vec3(1.),vec3(.36,.52,.9),deep);`, `varying float vH; varying vec2 vB; uniform float uCut; ${shape}`);
+        tint=mix(vec3(1.),vec3(.36,.52,.9),deep); tint*=mix(vec3(.80,.86,.95),vec3(1.06),smoothstep(.05,.8,g0+(vn(q2*41.)-.5)*.18));`, `varying float vH; varying vec2 vB; uniform float uCut; ${shape}\n#define SOFT .55\n`);
     const was = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
       was.call(m, sh, r);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying float vH; varying vec2 vB; ${NOISE} ${shape}
-          float bumps(vec2 p){ return (vn(p*.9+uS*7.)-.5)*.34+(vn(p*2.3+3.)-.5)*.11+(vn(p*6.1)-.5)*.03; }
+          float bumps(vec2 p){ return gn(p*.9+uS*7.)*.34+gn(mat2(.8,.6,-.6,.8)*p*2.1+3.)*.13+gn(p*5.3)*.04; }
           vec3 at(vec3 p){ float b=bumps(p.xy+vec2(0.,p.z)); float low=smoothstep(0.,.5,p.y); return vec3(p.x,p.y*(1.+.05*(vn(vec2(p.x*.8,uS))-.5)*smoothstep(.5,1.7,p.y))+b*.25*smoothstep(1.8,3.,p.y),uS*(uHalf+p.z+b*(.35+.35*low)+.12)); }`)
         .replace('#include <beginnormal_vertex>', 'vec3 p0=at(position); float ee=.03; float yy=position.y>2.8?0.:ee; vec3 px=at(position+vec3(ee,0.,0.))-p0, py=at(position+vec3(0.,yy,yy>0.?0.:ee))-p0; vec3 objectNormal=-uS*normalize(cross(px,py)); vH=hole(position.xy,0.)*step(position.z,.6); vB=position.xy; p0.z+=uS*vH;')
         .replace('#include <begin_vertex>', 'vec3 transformed=p0;');

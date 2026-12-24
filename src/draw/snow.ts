@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COURT } from '../sim/tune.ts';
+import { LAMPLIGHT } from './light.ts';
 import { Marks } from './marks.ts';
 import { NOISE } from './noise.ts';
 
@@ -23,7 +24,9 @@ export function snowy(m: THREE.MeshStandardMaterial, u: Record<string, THREE.IUn
         #include <opaque_fragment>`)
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n');
     // The sun's own colour is needed for the glitter; the light loop leaves it behind under this name.
-    s.fragmentShader = s.fragmentShader.replace('void main() {', 'IncidentLight directLight;\nvoid main() {').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', '').replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=sunlit;').replace('directLight.visible = true;', 'directLight.visible = true; directLight.color*=lamplit;'));
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'IncidentLight directLight;\nvoid main() {').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', '').replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=sunlit;').replace('directLight.visible = true;', 'directLight.visible = true; directLight.color*=lamplit;')
+      // Lamp light goes into a wall of snow and comes out round the next bump, so it never breaks off where it only grazes the wall.
+      .replace(LAMPLIGHT, `\n#ifdef SOFT\n float nl=dot(geometryNormal,directLight.direction); reflectedLight.directDiffuse+=directLight.color*pow(clamp((nl+SOFT)/(1.+SOFT),0.,1.),1.5)*BRDF_Lambert(material.diffuseContribution);\n#else\n ${LAMPLIGHT}\n#endif\n`));
   };
   m.customProgramCacheKey = () => 'snow' + body.length + head.length;
   return m;

@@ -53,10 +53,18 @@ export class Stage {
       vec3 film(vec3 x){ float pk=max(x.r,max(x.g,x.b)); x=mix(x,vec3(dot(x,vec3(.3,.55,.15))),smoothstep(1.4,9.,pk)*.55);
         const float m=.22,S=.56; vec3 w0=1.-smoothstep(vec3(0.),vec3(m),x),w2=step(vec3(S),x),w1=1.-w0-w2; x=m*pow(max(x,vec3(1e-6))/m,vec3(1.28))*w0+x*w1+(1.-(1.-S)*exp(-(x-S)/(1.-S)))*w2; float l=dot(x,vec3(.2126,.7152,.0722)); return clamp(l+(x-l)*1.12,0.,1.); }
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y); }
+      // Lumps of snow that fly by: so many to one height of the picture, so fast, so far along the wind.
+      float lumps(vec2 q,vec2 many,float go){ vec2 p=q*many-vec2(go,0.),i=floor(p),f=fract(p)-.5; float k=h(i+3.); f-=(vec2(h(i+11.),h(i+5.))-.5)*.6; return smoothstep(.20*k+.03,.20*k-.05,length(f*vec2(.55,1.)))*step(.45,k); }
+      // A gust of snow. fade 0 to 1: it comes from the left until it covers everything; 1 to 2: it blows on to the right.
+      vec3 gust(vec3 s,float fade){ float t=mod(uT,40.); vec2 q=vec2((vUv.x-.5)*uAspect,vUv.y-.5); q=vec2(q.x*.97-q.y*.24,q.x*.24+q.y*.97); float w=uAspect*.5+.14,a=(q.x+w)/(2.*w);
+        float n=vn(vec2(q.x*1.7-t*7.,q.y*4.5))*.5+vn(vec2(q.x*5.-t*19.,q.y*15.))*.32+vn(vec2(q.x*13.-t*40.,q.y*46.))*.18;
+        float e=fade<1.?fade*2.05-a-n*.75:a+n*.75+.3-(fade-1.)*2.05, all=smoothstep(0.,.28,e), near=smoothstep(-.5,.05,e);
+        all=max(all,near*max(lumps(q,vec2(11.,17.),t*34.),lumps(q+.37,vec2(23.,34.),t*58.)*.9)); return mix(s,vec3(.925,.945,.985)*(.955+.06*n),all); }
       void main(){ vec3 c=texture2D(uCol,vUv).rgb*uExp+texture2D(uBloom,vUv).rgb*.55; vec2 e=(vUv-.5)*vec2(min(uAspect/1.6,1.),1.); c*=1.-dot(e,e)*.55;
         float g=dot(c,vec3(.25,.6,.15)); c=mix(c,g*vec3(.60,.80,1.25),uCold*.8); c*=1.+uFlash*1.4; c=film(c);
         float l=dot(c,vec3(.2126,.7152,.0722)); c+=vec3(-.003,0.,.010)*(1.-smoothstep(0.,.35,l)); 
-        vec3 s=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); { float n=h(floor(gl_FragCoord.xy/3.))*.12+h(floor(gl_FragCoord.xy/14.))*.1; s=mix(s,vec3(.925,.945,.985),smoothstep(0.,1.,clamp(uFade*1.22-n,0.,1.))); } s+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)/255.; gl_FragColor=vec4(s,dot(s,vec3(.299,.587,.114))); }`, this.u);
+        vec3 s=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); if(uFade>0.) s=gust(s,uFade); s+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)/255.; gl_FragColor=vec4(s,dot(s,vec3(.299,.587,.114))); }`, this.u);
     // A little sharpening, and smoothing where the samples of the scene were not enough.
     this.edge = pass(`varying vec2 vUv; uniform sampler2D uCol; uniform vec2 uPx;
       void main(){ vec4 m=texture2D(uCol,vUv),n=texture2D(uCol,vUv+vec2(0.,uPx.y)),s=texture2D(uCol,vUv-vec2(0.,uPx.y)),e=texture2D(uCol,vUv+vec2(uPx.x,0.)),w=texture2D(uCol,vUv-vec2(uPx.x,0.));

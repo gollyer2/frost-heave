@@ -4,6 +4,7 @@ import { aimedAt, type Ball } from '../sim/ball.ts';
 import { ahead, right, type Side } from '../sim/court.ts';
 import { Match, type MatchEvent } from '../sim/match.ts';
 import { kindOf } from '../sim/swing.ts';
+import type { Tape } from '../sim/tape.ts';
 import { DT, POWER, radius } from '../sim/tune.ts';
 import { BallView } from '../draw/ball.ts';
 import type { Figure, Pose } from '../draw/figure.ts';
@@ -33,21 +34,28 @@ export class Play {
   /** Time runs this fast; a stop on impact is a moment at 0. */
   pace = 1;
   t = 0;
+  /** Remembers the last exchanges, if somebody wants to see them again. */
+  tape: Tape | null = null;
   private ways = [1, 1]; private ball3 = new THREE.Vector3(); private stop = 0; private acc = 0; private real = 0; private last = 0;
   private views = new Map<Ball, BallView>(); private spare: BallView[] = [];
   private was: [Pose, Pose]; private now: [Pose, Pose]; private ballWas = new Map<Ball, THREE.Vector3>(); private ballNow = new Map<Ball, THREE.Vector3>();
   private input: Input = noInput(0); private feet = [{ way: 0, side: 1, x: 0, z: 0 }, { way: 0, side: 1, x: 0, z: 0 }];
   private head = [new THREE.Vector3(), new THREE.Vector3()]; private poses: [Pose, Pose]; private v = new THREE.Vector3();
 
-  constructor(world: World, camera: Camera, controls: Controls | null, players: [Player, Player], o: { first?: Side; target?: number } = {}) {
-    this.match = new Match(o); this.world = world; this.camera = camera; this.controls = controls; this.players = players;
+  constructor(world: World, camera: Camera, controls: Controls | null, players: [Player, Player], o: { first?: Side; target?: number; match?: Match } = {}) {
+    this.match = o.match ?? new Match(o); this.world = world; this.camera = camera; this.controls = controls; this.players = players;
     const p = () => [0, 1].map((s) => this.pose(this.match.a[s])) as [Pose, Pose];
-    this.was = p(); this.now = p(); this.poses = p();
+    this.was = p(); this.now = p(); this.poses = p(); this.enter(); camera.jump(this.match.a[0]);
+  }
+
+  /** The two of them onto the court, their boots leaving prints. Once more after somebody else has borrowed them. */
+  enter() {
+    const { world, players } = this;
     players.forEach((q, s) => {
       world.scene.add(q.figure.group);
       if ('onStep' in q.figure) q.figure.onStep = (x, z, yaw, v) => { world.marks.boot(x, z, yaw, 0.02 + 0.012 * Math.min(1, v / 6)); if (v > 4) world.powder.lump(x, 0.03, z, -this.match.a[s].vx * 0.12, 1.1, -this.match.a[s].vz * 0.12, 3, 0.8, 0.02); if (v > 0.6) this.onStep(s as Side, x, z, v); };
     });
-    world.guide.color(players[0].dye, players[1].dye); camera.jump(this.match.a[0]);
+    world.guide.color(players[0].dye, players[1].dye);
   }
 
   dispose() { for (const q of this.players) this.world.scene.remove(q.figure.group); for (const v of [...this.views.values(), ...this.spare]) this.world.scene.remove(v.group); }
@@ -84,13 +92,16 @@ export class Play {
     const i0 = p0.brain ? p0.brain.input(m) : this.controls!.step(until, this.input), i1 = p1.brain!.input(m);
     [this.was, this.now] = [this.now, this.was]; [this.ballWas, this.ballNow] = [this.ballNow, this.ballWas];
     for (const s of [0, 1] as const) this.ways[s] = m.a[s].swing?.way ?? this.ways[s];
-    m.step(i0, i1); this.t += DT;
+    m.step(i0, i1); this.tape?.take(m, i0, i1); this.t += DT;
     for (const s of [0, 1] as const) Object.assign(this.now[s], this.pose(m.a[s]));
     this.ballNow.clear(); for (const b of m.balls) this.ballNow.set(b, new THREE.Vector3(b.x, b.y, b.z));
     for (const e of m.events) this.tell(e);
     for (const s of [0, 1] as const) this.ground(m.a[s]);
     for (const b of m.balls) this.trail(b);
   }
+
+  /** Goes on by so many steps at once, for a cut. */
+  leap(steps: number) { for (let k = 0; k < steps; k++) this.step(0); this.acc = 0; }
 
   /** Something happened: shows it and passes it on. */
   tell(e: MatchEvent) { this.show(e); this.onEvent(e, this.match); }

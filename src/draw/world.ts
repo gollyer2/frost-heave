@@ -4,6 +4,7 @@ import { Bank } from './bank.ts';
 import { Guide } from './guide.ts';
 import { MOODS, type MoodName } from './light.ts';
 import { Marks } from './marks.ts';
+import { Memory } from './memory.ts';
 import { Stadium, Valley, Yard, type Parts } from './place.ts';
 import { Powder } from './powder.ts';
 import { Snow, snowy } from './snow.ts';
@@ -67,6 +68,12 @@ export class World {
 
   /** Something that has to be drawn into a map, once the figures stand where they belong. */
   later(f: () => void) { this.todo.push(f); }
+
+  private memory: Memory | null = null;
+  /** Keeps the snow as it is now, under a name. */
+  keep(name: string) { this.marks.flush(this.r); (this.memory ??= new Memory([this.marks.dig, this.marks.dye, ...this.banks.map((b) => b.map)])).keep(this.r, name); }
+  /** Back to how it was then. */
+  give(name: string) { this.marks.flush(this.r); if (this.memory?.give(this.r, name)) for (const b of this.banks) b.touched(); }
 
   clear() { this.marks.clear(); this.powder.clear(); for (const b of this.banks) b.clear(); }
 
