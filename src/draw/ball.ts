@@ -6,10 +6,14 @@ import { NOISE } from './noise.ts';
 import { crumb } from './powder.ts';
 
 /** What kind of ball it is to look at. ghost: the echo itself, a ball without its snow. */
-export type Look = 'snow' | 'time' | 'echo' | 'crystal' | 'ghost';
+export type Look = 'snow' | 'avalanche' | 'time' | 'echo' | 'crystal' | 'ghost';
 
 /** How the belts of dye lie round the ball: the poles of nine great circles, far from each other. */
 const POLES = [[0.1, 0.99, 0.12], [0.93, 0.24, 0.28], [-0.35, 0.18, 0.92], [0.62, -0.55, 0.56], [-0.72, 0.52, 0.46], [0.28, 0.6, -0.75], [-0.9, -0.2, 0.39], [0.45, 0.35, 0.82], [0.7, 0.68, -0.22]].map(([x, y, z]) => new THREE.Vector3(x, y, z).normalize());
+
+/** Where the clods sit that cling to an Avalanche Snowball: spread evenly, and no two of them the same size. */
+const CLODS = Array.from({ length: 12 }, (_, i) => { const y = 1 - ((i + 0.5) / 12) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996; return { at: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), k: 0.2 + ((i * 7) % 12) * 0.014 }; });
+const SNOW = new THREE.Color('#f4f6fc');
 
 const LINKS = 22;
 let BALL: THREE.BufferGeometry | null = null;
@@ -49,11 +53,11 @@ export class BallView {
   shade: THREE.Mesh;
   spin = new THREE.Vector3();
   streak: Streak;
-  /** Twelve crumbs round a Time Snowball, like the numbers of a clock. */
+  /** Twelve crumbs: round a Time Snowball like the numbers of a clock, on an Avalanche Snowball as the snow it gathers. */
   private clock: THREE.InstancedMesh; private tick = 0; private left = 12; private look: Look = 'snow';
   /** The double that an Echo Snowball carries along. */
   private twin: THREE.Mesh | null = null; private way: THREE.Vector4[] = []; private solid: THREE.Material; private hollow: THREE.Material;
-  private m4 = new THREE.Matrix4(); private p = new THREE.Vector3(); private e = new THREE.Euler();
+  private m4 = new THREE.Matrix4(); private turned = new THREE.Matrix4(); private p = new THREE.Vector3(); private e = new THREE.Euler();
   private u: Record<string, THREE.IUniform>; private size = 0; private count = 0; private wind = 1; private q = new THREE.Quaternion(); private ax = new THREE.Vector3();
 
   constructor(sun: THREE.Vector3) {
@@ -106,7 +110,7 @@ export class BallView {
   /** What it looks like from now on. left: how much of the wait of a Time Snowball is still to come, 1 to 0, below 0 when it has none any more. */
   as(look: Look, dye: THREE.Color, left = 1) {
     if (look !== this.look) { this.look = look; this.way.length = 0; this.mesh.material = look === 'ghost' ? this.hollow : this.solid; this.mesh.castShadow = look !== 'ghost' && look !== 'crystal'; if (this.twin) this.twin.visible = false; }
-    (this.u.uClear.value as number) = look === 'crystal' ? 1 : 0; (this.clock.material as THREE.MeshStandardMaterial).color.copy(dye); this.left = look === 'time' ? Math.ceil(left * 12 - 1e-6) : 0;
+    (this.u.uClear.value as number) = look === 'crystal' ? 1 : 0; (this.clock.material as THREE.MeshStandardMaterial).color.copy(look === 'avalanche' ? SNOW : dye); this.left = look === 'time' ? Math.ceil(left * 12 - 1e-6) : look === 'avalanche' ? 12 : 0;
   }
 
   set(value: number, bands: Side[], dyes: [THREE.Color, THREE.Color]) {
@@ -129,7 +133,10 @@ export class BallView {
   /** What goes round it or follows it. Has to know where you look from. */
   extras(cam: THREE.Camera, dt: number, lag: number) {
     const { mesh, clock } = this, s = mesh.scale.x, at = mesh.position; clock.visible = this.left > 0;
-    if (clock.visible) {
+    if (clock.visible && this.look === 'avalanche') {
+      CLODS.forEach(({ at: p, k }, i) => { this.p.copy(p).multiplyScalar(s * 0.96).applyQuaternion(mesh.quaternion).add(at); this.m4.makeRotationFromEuler(this.e.set(i * 1.7, i * 2.9, i)).premultiply(this.turned.makeRotationFromQuaternion(mesh.quaternion)).scale(this.ax.setScalar(k * s * 1.5)).setPosition(this.p); clock.setMatrixAt(i, this.m4); });
+      clock.instanceMatrix.needsUpdate = true;
+    } else if (clock.visible) {
       // In steps, like the hand of a clock: a short jerk, then it stands.
       this.tick += dt * 6; const n = Math.floor(this.tick), u = Math.min(1, (this.tick - n) * 3.5), turn = ((n + u * u * (3 - 2 * u)) / 12) * Math.PI * 2;
       for (let i = 0; i < 12; i++) {
