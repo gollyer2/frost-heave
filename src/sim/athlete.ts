@@ -52,11 +52,14 @@ export interface Athlete {
   push: number; pushT: number; pushAll: number;
   swing: Swing | null;
   fell: Fall | null;
+  /** Perfect catches saved up for a special ball. */
   perfects: number;
+  /** Seconds since the last grab at an echo with a ball already in the mitts. */
+  grab: number;
 }
 
 export function newAthlete(side: Side): Athlete {
-  return { side, x: 0, y: 0, z: side === 0 ? 6 : -6, vx: 0, vy: 0, vz: 0, slide: -1, slideX: 0, slideZ: 0, slideWait: 0, lastX: side === 0 ? 1 : -1, lastZ: 0, hands: 'free', handsT: 0, push: 0, pushT: 0, pushAll: 0, swing: null, fell: null, perfects: 0 };
+  return { side, x: 0, y: 0, z: side === 0 ? 6 : -6, vx: 0, vy: 0, vz: 0, slide: -1, slideX: 0, slideZ: 0, slideWait: 0, lastX: side === 0 ? 1 : -1, lastZ: 0, hands: 'free', handsT: 0, push: 0, pushT: 0, pushAll: 0, swing: null, fell: null, perfects: 0, grab: 9 };
 }
 
 export type MoveEvent = { t: 'slide' | 'jump' | 'land' | 'climb'; side: Side } | { t: 'fall'; side: Side; x: number; y: number; z: number; speed: number };
@@ -71,7 +74,7 @@ export const isSliding = (a: Athlete) => a.slide >= 0;
 /** Seconds of free movement: run, slide, jump. Nobody leaves their half. */
 export function move(a: Athlete, i: Input, dt: number, out?: { push(e: MoveEvent): unknown }): void {
   const f = ahead(a.side);
-  a.handsT += dt;
+  a.handsT += dt; a.grab += dt;
   if (a.slideWait > 0) a.slideWait -= dt;
   let mx = i.mx, mz = i.mz;
   const m = Math.hypot(mx, mz);

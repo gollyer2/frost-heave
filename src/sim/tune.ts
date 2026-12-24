@@ -56,6 +56,15 @@ export const PACK = { layer: 0.5, first: 0.25, most: 3 };
 
 export const POINTS = { most: 9, target: 15 };
 
+/** Special snowballs. */
+export const POWER = {
+  need: 3, // perfect catches for one
+  echo: 0.6, // seconds until the same throw comes again
+  beat: 0.7, // a Time Snowball hangs in the air this long; it ticks at the start and half way
+  rush: 2, // and flies on this much faster
+  banks: 3, // a Crystal Snowball breaks when it meets a bank for the third time
+};
+
 export const REST = { hit: 2.4, past: 1.6 };
 
 /** Knocked over: flies into the bank, lies there, climbs out again. */

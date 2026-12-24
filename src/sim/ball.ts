@@ -1,10 +1,14 @@
 import { ahead, clamp, type Side } from './court.ts';
-import { COURT, THROW, radius } from './tune.ts';
+import { COURT, POWER, THROW, radius } from './tune.ts';
 
 export type Kind = 'drive' | 'curve' | 'skim' | 'lob' | 'smash';
 
+/** Special snowballs. Each breaks one habit of whoever has to catch it. */
+export type Power = 'time' | 'echo' | 'crystal';
+
 export interface Ball {
-  state: 'pack' | 'held' | 'fly' | 'stuck' | 'gone';
+  /** wait: an echo that has not left yet. */
+  state: 'pack' | 'held' | 'wait' | 'fly' | 'stuck' | 'gone';
   /** Who holds it, or who threw it. */
   by: Side;
   value: number;
@@ -19,13 +23,24 @@ export interface Ball {
   age: number;
   /** Seconds since it came within the receiver's reach, below 0 before that. */
   since: number;
+  power: Power | null;
+  /** The shadow of a throw: counts half, and only on a hit. */
+  echo: boolean;
+  /** Seconds it still has to wait where it is. */
+  wait: number;
+  /** How many times faster than normal its time runs. */
+  rush: number;
+  /** Which way along z it flies, and how often a bank has sent it back. */
+  dir: number; banks: number;
+  /** Where along z it was thrown. */
+  start: number;
 }
 
 type Knock = { x: number; y: number; z: number; speed: number };
-export type BallEvent = ({ t: 'wall' } & Knock) | ({ t: 'bounce' } & Knock);
+export type BallEvent = ({ t: 'wall' } & Knock) | ({ t: 'bounce' } & Knock) | ({ t: 'glass' } & Knock);
 
 export function newBall(by: Side, value: number): Ball {
-  return { state: 'gone', by, value, bands: [], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, kind: 'drive', bendX: 0, bendZ: 0, fall: 0, bounces: 0, walls: 0, age: 0, since: -1 };
+  return { state: 'gone', by, value, bands: [], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, kind: 'drive', bendX: 0, bendZ: 0, fall: 0, bounces: 0, walls: 0, age: 0, since: -1, power: null, echo: false, wait: 0, rush: 1, dir: ahead(by), banks: 0, start: 0 };
 }
 
 const HEIGHT = 1.05; // where a drive arrives
@@ -37,7 +52,7 @@ const KEEP = 3; // no ball ever rolls slower than this, so every rally ends
  */
 export function launch(b: Ball, kind: Kind, ax: number, az: number, speed: number, run = 0): void {
   const f = ahead(b.by), r = radius(b.value), v = Math.min(speed, 40);
-  b.state = 'fly'; b.kind = kind; b.bendX = b.bendZ = b.fall = 0; b.bounces = b.walls = 0; b.age = 0; b.since = -1;
+  b.state = 'fly'; b.kind = kind; b.bendX = b.bendZ = b.fall = 0; b.bounces = b.walls = b.banks = b.wait = 0; b.age = 0; b.since = -1; b.rush = 1; b.dir = f; b.start = b.z;
   let dx = ax - b.x, dz = az - b.z;
   if (dz * f < 1) dz = f; // nobody throws at their own bank
   const L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
@@ -74,9 +89,20 @@ export function launch(b: Ball, kind: Kind, ax: number, az: number, speed: numbe
   }
 }
 
+/** Whose half it flies to. After it came back from a bank that is whoever's half it is in. */
+export const aimedAt = (b: Ball): Side => (b.banks ? (b.z > 0 ? 0 : 1) : b.by === 0 ? 1 : 0);
+
+/** A Time Snowball that has just come from z0 to its place: there it hangs for a beat. */
+export function halts(b: Ball, z0: number): boolean {
+  if (b.power !== 'time' || b.rush !== 1) return false;
+  const stop = Math.max(0, b.start * b.dir + 0.7);
+  if (z0 * b.dir >= stop || b.z * b.dir < stop) return false;
+  b.wait = POWER.beat; return true;
+}
+
 /** Moves a flying ball. True once it is in the bank. */
 export function fly(b: Ball, dt: number, out?: { push(e: BallEvent): unknown }): boolean {
-  const r = radius(b.value), f = ahead(b.by);
+  const r = radius(b.value), f = b.dir, clear = b.power === 'crystal';
   b.age += dt;
   b.x += b.vx * dt + 0.5 * b.bendX * dt * dt; b.z += b.vz * dt + 0.5 * b.bendZ * dt * dt;
   b.vx += b.bendX * dt; b.vz += b.bendZ * dt;
@@ -87,7 +113,8 @@ export function fly(b: Ball, dt: number, out?: { push(e: BallEvent): unknown }):
     if (b.y < r) {
       out?.push({ t: 'bounce', x: b.x, y: r, z: b.z, speed: Math.hypot(b.vx, b.vy, b.vz) });
       b.y = r; b.bounces++; b.bendX = b.bendZ = 0;
-      if (b.kind === 'smash' && b.bounces === 1) { b.vy = 5.4; b.fall = 12; b.vx *= 0.75; b.vz *= 0.75; }
+      if (clear) { b.vy = Math.max(Math.abs(b.vy) * 0.75, 3.4); b.fall = 9; b.vx *= 0.97; b.vz *= 0.97; } // hard and smooth: it hops on
+      else if (b.kind === 'smash' && b.bounces === 1) { b.vy = 5.4; b.fall = 12; b.vx *= 0.75; b.vz *= 0.75; }
       else { b.vy = Math.abs(b.vy) * 0.4; b.fall = 14; b.vx *= 0.8; b.vz *= 0.8; if (b.vy < 1) { b.vy = 0; b.fall = 0; } }
       if (b.vz * f < KEEP) b.vz = f * KEEP;
     }
@@ -99,5 +126,10 @@ export function fly(b: Ball, dt: number, out?: { push(e: BallEvent): unknown }):
     if (b.vz * f < KEEP) b.vz = f * KEEP;
     out?.push({ t: 'wall', x: s * COURT.wide, y: b.y, z: b.z, speed: Math.hypot(b.vx, b.vz) });
   }
-  return b.z * f >= COURT.half;
+  if (b.z * f < COURT.half) return false;
+  if (!clear || b.banks >= POWER.banks - 1) return true;
+  b.banks++; b.dir = -f; b.z = f * (2 * COURT.half - b.z * f); b.vz *= -0.94; b.bendX = b.bendZ = 0; b.since = -1;
+  if (b.fall < 9) { b.fall = 9; b.vy = Math.max(b.vy, 1.5); }
+  out?.push({ t: 'glass', x: b.x, y: b.y, z: f * COURT.half, speed: Math.hypot(b.vx, b.vz) });
+  return false;
 }
