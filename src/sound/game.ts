@@ -12,6 +12,8 @@ const deep = (v: number) => 1.1 - ((v - 1) % 3) * 0.09;
 export class MatchSound {
   /** 0 nobody cares, 1 everybody is on their feet. */
   heat = 0;
+  /** Behind the house there is nobody but the two of you. */
+  alone = false;
   private x: Mixer; private near = 0; private said = -1; private quiet = 0; private hold = 0; private t = 0;
 
   constructor(x: Mixer) { this.x = x; }
@@ -29,14 +31,14 @@ export class MatchSound {
       if (e.perfect) x.play('perfect', { ...at, v: e.side === 0 ? 1.15 : 0.7, wet: 0.25, rate: 1 + (e.slip ? 0.06 : 0) });
       this.heat = Math.min(1, this.heat + 0.05 + e.value * 0.012 + (e.slip ? 0.15 : 0)); this.near = 0;
       // Somebody up there rings along with every catch, more of them the longer it goes on.
-      for (let k = 0; k < 1 + Math.floor(e.value / 3); k++) x.play('bell', { v: 0.22 + e.value * 0.03, pan: Math.random() * 1.6 - 0.8, delay: 0.09 + Math.random() * 0.25, gap: 0, wet: 0.4, dull: 6000 });
+      if (!this.alone) for (let k = 0; k < 1 + Math.floor(e.value / 3); k++) x.play('bell', { v: 0.22 + e.value * 0.03, pan: Math.random() * 1.6 - 0.8, delay: 0.09 + Math.random() * 0.25, gap: 0, wet: 0.4, dull: 6000 });
     } else if (e.t === 'throw') x.play(`throw_${size(e.value)}`, { ...at, v: 0.95 + (e.clean ? 0.35 : 0), rate: deep(e.value) * (e.clean ? 1.05 : 1), wet: 0.1 });
     else if (e.t === 'wall') x.play('ice', { x: e.x, z: e.z, v: 1.1, wet: 0.35 });
     else if (e.t === 'bounce') x.play('bounce', { x: e.x, z: e.z, v: 1 });
     else if (e.t === 'point') {
       const p = { x: e.x, z: e.z };
       if (e.why === 'crumbled') x.play('crumble', { ...p, v: 1.1 }); else x.play(`burst_${size(e.value)}`, { ...p, v: e.why === 'past' ? 0.9 : 1.35, rate: deep(e.value), wet: 0.3 });
-      this.heat = Math.min(1, this.heat + (e.why === 'past' ? 0.1 : 0.3)); if (e.why !== 'past' || e.value > 4) x.play('cheer', { v: 0.35 + e.value * 0.05, delay: 0.12, wet: 0.2, dull: 9000 });
+      this.heat = Math.min(1, this.heat + (e.why === 'past' ? 0.1 : 0.3)); if (!this.alone && (e.why !== 'past' || e.value > 4)) x.play('cheer', { v: 0.35 + e.value * 0.05, delay: 0.12, wet: 0.2, dull: 9000 });
     } else if (e.t === 'fall') x.play('bank', { x: e.x, z: e.z, v: 1.3, wet: 0.15 });
     else if (e.t === 'ready') { if (e.side === 0) x.play('ready', { v: 0.8, wet: 0.2 }); }
     else if (e.t === 'power') x.play(e.power === 'crystal' ? 'crystal' : e.power === 'echo' ? 'echo' : 'time_stop', { ...at, v: 1, rate: e.power === 'time' ? 1.12 : 1, wet: 0.3 });
@@ -48,7 +50,7 @@ export class MatchSound {
     else if (e.t === 'merge') { if (e.value) { x.play(`catch_${size(e.value)}`, { ...at, v: 1.1, rate: deep(e.value) * 1.06, wet: 0.2 }); this.heat = Math.min(1, this.heat + 0.12); } else x.play('crumble', { ...at, v: 0.7 }); if (e.perfect) x.play('perfect', { ...at, v: e.side === 0 ? 1.1 : 0.6, wet: 0.25, rate: 1.06 }); }
     else if (e.t === 'glass') x.play('crystal_bounce', { x: e.x, z: e.z, v: 1.25, wet: 0.4 });
     else if (e.t === 'shatter') { x.play('crystal', { x: e.x, z: e.z, v: 1.2, rate: 0.8, wet: 0.4 }); x.play('burst_s', { x: e.x, z: e.z, v: 0.8 }); }
-    else if (e.t === 'over') x.play('horn_end', { v: 0.8, delay: 0.7, wet: 0.4 });
+    else if (e.t === 'over' && !this.alone) x.play('horn_end', { v: 0.8, delay: 0.7, wet: 0.4 });
   }
 
   /** A boot in the snow. */
@@ -77,7 +79,7 @@ export class MatchSound {
     // The people. They go quiet when everything hangs on one ball.
     this.quiet += ((big && m.phase === 'rally' ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt * 3));
     this.heat += (0.1 - this.heat) * (1 - Math.exp(-dt * (m.phase === 'rally' ? 0.05 : 0.35)));
-    this.hold += ((m.a[0].swing ? 1 : 0) - this.hold) * (1 - Math.exp(-dt * 9)); const soft = 1 - this.hold * 0.38, h = this.heat * (1 - this.quiet * 0.92), L = (a: number, b: number) => Math.max(0, Math.min(1, (h - a) / (b - a)));
+    this.hold += ((m.a[0].swing ? 1 : 0) - this.hold) * (1 - Math.exp(-dt * 9)); const soft = this.alone ? 0 : 1 - this.hold * 0.38, h = this.heat * (1 - this.quiet * 0.92), L = (a: number, b: number) => Math.max(0, Math.min(1, (h - a) / (b - a)));
     x.loop('claps_1_loop', soft * (0.16 + 0.2 * L(0, 0.3) * (1 - L(0.45, 0.7)))); x.loop('claps_2_loop', soft * (0.42 * L(0.3, 0.55) * (1 - L(0.7, 0.9)))); x.loop('claps_3_loop', soft * (0.55 * L(0.65, 0.95)));
     x.loop('bells_1_loop', soft * (0.1 * L(0.05, 0.25) * (1 - L(0.4, 0.6)))); x.loop('bells_2_loop', soft * (0.24 * L(0.35, 0.6) * (1 - L(0.75, 0.95)))); x.loop('bells_3_loop', soft * (0.34 * L(0.7, 1)));
     x.loop('wind_loop', 0.16 + this.quiet * 0.2);

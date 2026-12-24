@@ -15,7 +15,7 @@ export const MOODS = {
   /** The stadium: clear, cold, late in the afternoon. */
   day: { sun: [-0.78, 0.46, -0.46], sunCol: '#ffe2a0', sunPow: 7.8, up: '#9cc0ff', low: '#fff6ea', fill: 2.1, zenith: '#2a5fb8', middle: '#7fb0e8', edge: '#dfe9f5', glow: '#ffcf96', haze: '#c4d7ee', hazeFar: 420, exposure: 0.92, stars: 0, lamps: 0 },
   /** Behind the house, before anyone is up. */
-  dawn: { sun: [-0.72, 0.3, -0.6], sunCol: '#ffc6a0', sunPow: 4.2, up: '#8fa4ee', low: '#d9c6da', fill: 1.7, zenith: '#4a63a8', middle: '#b4a7cf', edge: '#ffd7bd', glow: '#ffb488', haze: '#dcc6d6', hazeFar: 260, exposure: 0.95, stars: 0, lamps: 22 },
+  dawn: { sun: [-0.72, 0.3, -0.6], sunCol: '#ffc6a0', sunPow: 4.2, up: '#8fa4ee', low: '#d9c6da', fill: 1.7, zenith: '#4a63a8', middle: '#b4a7cf', edge: '#ffd7bd', glow: '#ffb488', haze: '#dcc6d6', hazeFar: 260, exposure: 0.95, stars: 0, lamps: 9 },
   /** The final: lanterns and northern lights. */
   night: { sun: [-0.55, 0.62, -0.56], sunCol: '#b4ccff', sunPow: 2.1, up: '#4163b4', low: '#5a6a9c', fill: 1.35, zenith: '#050b22', middle: '#12224c', edge: '#2d4a78', glow: '#5fd6b0', haze: '#1c2d55', hazeFar: 300, exposure: 1.15, stars: 1, lamps: 34 },
 } satisfies Record<string, Mood>;

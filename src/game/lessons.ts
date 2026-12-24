@@ -34,7 +34,7 @@ const mine = (e: MatchEvent) => e.t === 'catch' && e.side === 0;
 const lostBy = (e: MatchEvent) => (e.t === 'point' && e.side === 1 ? e.why : null);
 const timing = (e: MatchEvent) => (e.t === 'catch' && e.side === 0 ? (e.perfect ? 'Perfect!' : e.off < 0 ? 'Good. A little early.' : 'Good. A little late.') : false);
 export const NAMES: Record<Power, string> = { time: 'Time Snowball', echo: 'Echo Snowball', crystal: 'Crystal Snowball' };
-const tryIt = (p: Power, what: string): Task => ({ pics: ['right'], text: `The ${NAMES[p]} is yours now. ${what}`, more: 'Three perfect catches fill it. Then press the right button while the ball is in your mitts.', drill: { gives: { kind: 'drive', value: 2 } }, charged: p, times: 2, pace: 0.9, ok: (e) => e.t === 'power' && e.side === 0, no: (e) => (e.t === 'throw' && e.side === 0 ? 'Right button before you let go.' : null) });
+const tryIt = (p: Power, what: string): Task => ({ pics: ['right'], text: `The ${NAMES[p]} is yours now. ${what}`, more: 'Three perfect catches fill it. Then press the right button while the ball is in your mitts.', drill: { gives: { kind: 'drive', value: 2 }, takes: false }, charged: p, times: 2, pace: 0.9, ok: (e) => e.t === 'power' && e.side === 0, no: (e) => (e.t === 'throw' && e.side === 0 ? 'Right button before you let go.' : null) });
 
 /** Behind the house, with Oda: everything you need for a match. */
 export const FIRST: Course = {

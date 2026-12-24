@@ -8,8 +8,8 @@ import type { World } from './world.ts';
 
 /** One winter each: when you hit the bank, how big you were, how you lay in it. */
 const ALL = [
-  { at: 1.0, size: 0.42, roll: 0.35, tee: 0.9 }, { at: 1.62, size: 0.48, roll: -0.6, tee: 0.25 }, { at: 2.2, size: 0.55, roll: 0.2, tee: 0 }, { at: 2.72, size: 0.62, roll: 2.75, tee: 0.6 },
-  { at: 3.2, size: 0.69, roll: -0.3, tee: 1 }, { at: 3.62, size: 0.77, roll: 0.75, tee: 0.3 }, { at: 4.0, size: 0.86, roll: -0.15, tee: 0 }, { at: 4.85, size: 0.95, roll: 0.1, tee: 1 },
+  { at: 1.0, size: 0.42, roll: 0.25, star: 1 }, { at: 1.62, size: 0.48, roll: -0.6, star: 0.3 }, { at: 2.2, size: 0.55, roll: 0.2, star: 0 }, { at: 2.72, size: 0.62, roll: 2.75, star: 0.45 },
+  { at: 3.2, size: 0.69, roll: -0.35, star: 1 }, { at: 3.62, size: 0.77, roll: 0.75, star: 0.3 }, { at: 4.0, size: 0.86, roll: -0.15, star: 0 }, { at: 4.85, size: 0.95, roll: 0.08, star: 1 },
 ];
 const FLY = 0.25, Z = COURT.half;
 /** They come from beside the camera, never through the middle of the picture. */
@@ -28,7 +28,7 @@ export class Winters {
   constructor(world: World, cast: Cast) {
     this.world = world; this.cast = cast;
     // Read from the court this bank runs from +x to -x.
-    const wide = ALL.map((q) => 0.2 + q.size * (0.95 + 0.5 * q.tee)), all = wide.reduce((s, w) => s + w, 0); let x = all / 2; for (const w of wide) { this.x.push(x - w / 2); x -= w; }
+    const wide = ALL.map((q) => 0.2 + q.size * (0.95 + 0.3 * q.star)), all = wide.reduce((s, w) => s + w, 0); let x = all / 2; for (const w of wide) { this.x.push(x - w / 2); x -= w; }
   }
 
   /** Is the whole row there? */
@@ -39,7 +39,7 @@ export class Winters {
   /** How you lie in the bank in winter n; v from 0 to 1 is the flight into it. */
   private put(k: Kid, n: number, v: number) {
     const q = ALL[n], mid = 0.9 * q.size, y = 0.24 + q.size * 0.32 + (Math.abs(q.roll) > 2 ? 0.12 : 0) + mid;
-    k.turn.position.set(this.x[n] - (1 - v) * SIDE, y + Math.sin(v * Math.PI) * 0.3 + (1 - v) * 0.25, Z + 0.1 + q.size * 0.16 - (1 - v) * BACK); k.turn.rotation.z = q.roll * ease(v * 1.2); k.p.x = k.p.z = 0; k.p.y = -mid; k.view.tee = q.tee * v; k.turn.updateMatrixWorld(true); return y;
+    k.turn.position.set(this.x[n] - (1 - v) * SIDE, y + Math.sin(v * Math.PI) * 0.3 + (1 - v) * 0.25, Z + 0.1 + q.size * 0.16 - (1 - v) * BACK); k.turn.rotation.z = q.roll * ease(v * 1.2); k.p.x = k.p.z = 0; k.p.y = -mid; k.view.star = q.star * v; k.turn.updateMatrixWorld(true); return y;
   }
   private fresh(k: Kid, n: number) { k.i = n; k.s = 0; k.a = newAthlete(0); k.a.hands = 'down'; k.a.fell = { T: FLY, x0: 0, y0: 0, z0: 0, x1: 0, z1: 0, rise: 0, stage: 'fly' }; k.view.fresh(); k.view.grow(ALL[n].size); }
   private make() { while (this.kids.length < 4) { const view = this.cast.make('you', dyeOf('you'), 1), turn = new THREE.Group(); turn.add(view.group); this.kids.push({ view, turn, a: newAthlete(0), p: { x: 0, y: 0, z: 0, angle: 0 }, i: -1, s: 0 }); } }

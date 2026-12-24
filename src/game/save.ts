@@ -4,10 +4,10 @@ import type { Power } from '../sim/ball.ts';
 
 export interface Settings { sound: number; music: number; sense: number; quality: QualityName | 'auto'; pace: number; shake: number }
 export interface Won { score: [number, number]; rally: number }
-export interface Save { learned: string[]; won: Partial<Record<RivalName, Won>>; lost: Partial<Record<RivalName, number>>; power: Power | null; heaviest: number; set: Settings }
+export interface Save { learned: string[]; won: Partial<Record<RivalName, Won>>; lost: Partial<Record<RivalName, number>>; power: Power | null; heaviest: number; /** Most catches in a row with Oda. */ row: number; set: Settings }
 
 const KEY = 'frost-heave-1';
-const fresh = (): Save => ({ learned: [], won: {}, lost: {}, power: null, heaviest: 0, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'auto', pace: 1, shake: 1 } });
+const fresh = (): Save => ({ learned: [], won: {}, lost: {}, power: null, heaviest: 0, row: 0, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'auto', pace: 1, shake: 1 } });
 
 /** What the game remembers on this computer. Some pages forbid that: then it lasts until the page is closed. */
 export function load(): Save {

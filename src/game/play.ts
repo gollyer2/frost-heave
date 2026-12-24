@@ -5,7 +5,6 @@ import { ahead, right, type Side } from '../sim/court.ts';
 import { Match, type MatchEvent } from '../sim/match.ts';
 import { kindOf } from '../sim/swing.ts';
 import { DT, POWER, radius } from '../sim/tune.ts';
-import type { Rival } from '../ai/rival.ts';
 import { BallView } from '../draw/ball.ts';
 import type { Figure, Pose } from '../draw/figure.ts';
 import type { World } from '../draw/world.ts';
@@ -16,7 +15,9 @@ const STEP = DT * 1000;
 const TAU = Math.PI * 2;
 const ICE = new THREE.Color('#bfe6fa');
 
-export interface Player { figure: Figure; dye: THREE.Color; brain: Rival | null }
+/** Presses the buttons for somebody. */
+export interface Brain { input(m: Match): Input }
+export interface Player { figure: Figure; dye: THREE.Color; brain: Brain | null }
 
 /** Runs one match: takes the buttons, moves the sport in even steps and draws what is between two of them. */
 export class Play {
@@ -52,6 +53,9 @@ export class Play {
   dispose() { for (const q of this.players) this.world.scene.remove(q.figure.group); for (const v of [...this.views.values(), ...this.spare]) this.world.scene.remove(v.group); }
 
   private pose(a: Athlete): Pose { return { x: a.x, y: a.y, z: a.z, angle: a.swing ? a.swing.angle + a.swing.passes * TAU : 0 }; }
+
+  /** Puts somebody somewhere, for a planned picture. */
+  put(s: Side, x: number, z: number) { const a = this.match.a[s]; a.x = x; a.z = z; a.y = a.vx = a.vz = a.vy = 0; a.slide = -1; a.push = 0; a.fell = null; a.hands = 'free'; a.handsT = 0; Object.assign(this.was[s], this.pose(a)); Object.assign(this.now[s], this.pose(a)); }
 
   /** Stands still for a moment. */
   freeze(s: number) { this.stop = Math.max(this.stop, s); }

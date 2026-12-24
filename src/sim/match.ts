@@ -40,6 +40,8 @@ export class Match {
   /** The specials each side carries. Several are used in turn. */
   powers: [Power[], Power[]] = [[], []];
   used: [number, number] = [0, 0];
+  /** How many layers a new ball can be packed to. */
+  pack: number = PACK.most;
   t = 0;
   /** What happened in the last step. */
   events: MatchEvent[] = [];
@@ -114,7 +116,7 @@ export class Match {
       }
     }
     if (a.hands === 'pack' && b) {
-      const v = Math.min(PACK.most, 1 + Math.floor(a.handsT / PACK.layer + 1e-6));
+      const v = Math.min(this.pack, 1 + Math.floor(a.handsT / PACK.layer + 1e-6));
       if (v > b.value) { b.value = v; b.bands.push(s); this.events.push({ t: 'layer', side: s, value: v }); }
       b.x = a.x; b.z = a.z + ahead(s) * 0.42; b.y = 0.62;
       if (!i.down && a.handsT >= PACK.first) {

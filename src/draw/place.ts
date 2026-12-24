@@ -136,6 +136,10 @@ export class Yard {
   group = new THREE.Group(); lamps: THREE.Vector3[] = []; private smoke: THREE.InstancedMesh | null = null; private u = { uT: { value: 0 }, uCol: { value: new THREE.Color('#e9dbe6') } };
   /** Where the washing line hangs: its middle, how high, how long. */
   line = { x: -6.9, y: 2.1, z: -2.2, long: 7 };
+  /** The mittens she won everything with. */
+  mitts: THREE.Object3D | null = null; private rest_ = new THREE.Matrix4();
+  /** Back on the bench, where they always lie. */
+  away() { if (!this.mitts) return; this.group.add(this.mitts); this.rest_.decompose(this.mitts.position, this.mitts.quaternion, this.mitts.scale); }
 
   constructor(world: World, yard: Parts) {
     const put = (n: string, m: THREE.Matrix4) => { const p = yard.get(n); if (!p) return null; const g = many(p, [m]); g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); this.group.add(g); return p; }, W = COURT.wide, walls: THREE.Matrix4[] = [], ends: THREE.Matrix4[] = [];
@@ -143,8 +147,9 @@ export class Yard {
     for (const z of [-10, 10]) ends.push(at(W, 0, z), at(-W, 0, z, Math.PI));
     if (yard.get('Fence')) this.group.add(many(yard.get('Fence')!, walls)); if (yard.get('FenceEnd')) this.group.add(many(yard.get('FenceEnd')!, ends));
     const home = at(-6.2, 0, -21.5, 0.3), house = put('House', home), q = house?.userData as { smoke?: number[]; lantern?: number[] } | undefined;
-    put('Barn', at(13.6, 0, -9.5, -Math.PI / 2 + 0.22)); put('Woodpile', at(9.2, 0, -15.8, -0.5)); put('Line', at(this.line.x, 0, this.line.z, Math.PI / 2)); put('Bench', at(-9.3, 0, -14.6, 0.55));
+    put('Barn', at(13.6, 0, -9.5, -Math.PI / 2 + 0.22)); put('Woodpile', at(9.2, 0, -15.8, -0.5)); put('Line', at(this.line.x, 0, this.line.z, Math.PI / 2)); const seat = at(-9.3, 0, -14.6, 0.55), bench = put('Bench', seat), lie = (bench?.userData as { mitts?: number[] } | undefined)?.mitts;
     const post = at(6.7, 0, -5.2, Math.PI), lamp = put('Lantern', post), hangs = (lamp?.userData as { lantern?: number[] } | undefined)?.lantern;
+    const old = yard.get('OldMitts'); if (old) { this.mitts = many(old, [new THREE.Matrix4()]); this.mitts.traverse((o) => { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }); if (lie) this.rest_.multiplyMatrices(seat, new THREE.Matrix4().makeTranslation(lie[0], lie[1], lie[2])); this.away(); }
     if (hangs) this.lamps.push(new THREE.Vector3(...hangs).applyMatrix4(post)); if (q?.lantern) this.lamps.push(new THREE.Vector3(...q.lantern).applyMatrix4(home));
     this.group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'glow') { m.emissive.set('#ffb765'); m.emissiveIntensity = 1.7; } });
     if (q?.smoke) this.chimney(new THREE.Vector3(...q.smoke).applyMatrix4(home));

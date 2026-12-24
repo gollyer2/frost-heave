@@ -7,7 +7,9 @@ import type { Kind } from '../sim/ball.ts';
 import type { Figure, Pose as Place } from './figure.ts';
 import { above, blend, Carry, limb, Moves, placeOf, Pose, sample, setWorldTurn, Tail, turnBone, type Clip } from './rig.ts';
 
-const TAU = Math.PI * 2, LOOPS = new Set(['ready', 'stand', 'run_f', 'run_b', 'run_l', 'run_r', 'fall', 'pack', 'pushed', 'buried', 'swing_l', 'swing_r', 'swing_low_l', 'swing_low_r', 'swing_air_l', 'swing_air_r']);
+const TAU = Math.PI * 2, LOOPS = new Set(['ready', 'stand', 'run_f', 'run_b', 'run_l', 'run_r', 'fall', 'pack', 'pushed', 'buried', 'swing_l', 'swing_r', 'swing_low_l', 'swing_low_r', 'swing_air_l', 'swing_air_r', 'laugh']);
+/** Clips that go round only from here on: the first part leads in. */
+const FROM: Record<string, number> = { give: 0.6 };
 /** How fast each run was made for. */
 const RUNS = { f: 7, b: 5.5, l: 6.5, r: 6.5 } as const;
 const wrap = (a: number) => a - TAU * Math.round(a / TAU), ease = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); };
@@ -53,7 +55,7 @@ export class AthleteView implements Figure {
   private v = new THREE.Vector3(); private w = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private grip = [0, 0];
 
   /** Arms straight out and legs together, 0 to 1: the letter T. */
-  tee = 0;
+  tee = 0; star = 0;
 
   constructor(cast: Cast, who: Who, dye: THREE.Color, size = 1) {
     this.who = who; const o = DRESS[who], keep = new Set(['Body', 'Mitts', 'Scarf', o.head, o.extra ?? '']); this.size = (o.size ?? 1) * size;
@@ -116,7 +118,7 @@ export class AthleteView implements Figure {
       const q = this.thrown, whole = q.kind === 'lob' || q.kind === 'smash' ? air : q.kind === 'skim' ? sliding : v < 1.6 || q.t < 0.1; if (whole) { out.low = q.clip; out.t = q.t; out.turn = base; out.fade = 0.05; } else if (q.t < 0.4) { out.up = q.clip; out.ut = q.t; }
     } else if (a.hands === 'reach') { out.up = sliding ? (this.look && (this.look.z - a.z) * f < 0.1 ? slip() : 'reach_low') : air ? 'reach_air' : 'reach'; out.ut = a.handsT * 1.6; }
     else if (a.hands === 'locked') { out.up = 'miss'; out.ut = a.handsT; }
-    else if (this.free) { out.low = this.free.clip; out.t = this.free.t; this.free.t += dt; if (!this.free.loop && this.free.t > this.clip(this.free.clip).len) this.free = null; out.fade = 0.2; }
+    else if (this.free) { out.low = this.free.clip; out.t = this.free.t; this.free.t += dt; const from = FROM[this.free.clip], len = this.clip(this.free.clip).len; if (this.free.loop && from !== undefined && this.free.t > len) this.free.t -= len - from; if (!this.free.loop && this.free.t > this.clip(this.free.clip).len) this.free = null; out.fade = 0.2; }
     return out;
   }
 
@@ -157,17 +159,19 @@ export class AthleteView implements Figure {
     const ground = p.y < 0.01 && a.hands !== 'down' && !isSliding(a) && !now.low.startsWith('swing_low') && !now.low.startsWith('throw_skim') && !now.low.startsWith('pack');
     this.plant(ground, v, vx, vz, dt, now.low.startsWith('swing'));
     this.watch(a, now.low, dt);
-    if (this.tee > 0) this.letter();
+    if (this.tee > 0 || this.star > 0) this.letter();
     if (!ball) this.await(a, dt);
     this.hands(ball, size, dt, g.position, a);
     this.time += dt; this.wind.set(Math.sin(this.time * 1.3) * 1.2 + 1.5, 0, Math.sin(this.time * 0.9 + 2) * 0.9); for (const t of this.tails) t.update(Math.min(dt, 0.05), this.wind);
     this.first = false;
   }
 
+  /** Arms out and legs together for a T, or everything spread like a star. */
   private letter() {
-    const k = this.tee, side = this.d.set(1, 0, 0).applyQuaternion(this.group.quaternion).clone(), to = new THREE.Vector3(), from = new THREE.Vector3();
-    this.arms.forEach((m) => { placeOf(m.up, to).addScaledVector(side, m.side * 0.54 * this.size); placeOf(m.hand, from); limb(m.up, m.low, m.hand, from.lerp(to, k)); });
-    this.feet.forEach((q) => { placeOf(q.hip, to).addScaledVector(side, -q.side * 0.03 * this.size); to.y -= 0.78 * this.size; placeOf(q.ankle, from); limb(q.hip, q.knee, q.ankle, from.lerp(to, k)); });
+    const k = Math.max(this.tee, this.star), st = this.star / (k || 1), side = this.d.set(1, 0, 0).applyQuaternion(this.group.quaternion).clone(), top = new THREE.Vector3(0, 1, 0).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion())), to = new THREE.Vector3(), from = new THREE.Vector3(), wide = 0.54 - 0.13 * st, up = 0.36 * st, legs = 0.27 * st - 0.03 * (1 - st);
+    if (this.group.parent) side.applyQuaternion(this.group.parent.getWorldQuaternion(this.q));
+    this.arms.forEach((m) => { placeOf(m.up, to).addScaledVector(side, m.side * wide * this.size).addScaledVector(top, up * this.size); placeOf(m.hand, from); limb(m.up, m.low, m.hand, from.lerp(to, k)); });
+    this.feet.forEach((q) => { placeOf(q.hip, to).addScaledVector(side, q.side * legs * this.size).addScaledVector(top, -0.76 * this.size); placeOf(q.ankle, from); limb(q.hip, q.knee, q.ankle, from.lerp(to, k)); });
   }
 
   /** Boots stay where they were set down, until the leg would have to stretch; then they take a step. */
