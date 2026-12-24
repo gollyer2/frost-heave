@@ -33,11 +33,11 @@ const watch = (t) => {
   if (lastT && t - lastT > 45) say(`      a picture took ${Math.round(t - lastT)} ms (${was})`); lastT = t;
   const a = fh.app, now = `${a.where}${a.where === 'lesson' ? ` ${(a.lesson?.at ?? -1) + 1}` : ''}${['title', 'winters', 'rally', 'home'].includes(a.where) ? '' : ' ' + a.stop.name}`;
   if (fh.play !== play || now.split(' ')[0] !== was.split(' ')[0]) { play = fh.play; button(false); for (const k in held) key(k, false); brain = play ? mind() : null; if (play && !play.hooked) { play.hooked = true; const m = play.match, step = m.step.bind(m); m.step = (x, y) => { step(x, y); if (brain && fh.controls.live && !fh.play.still) act(brain.input(m)); for (const e of m.events) if (e.t === 'over') { say(`over ${m.score.join(' : ')}`); if (e.side === 1) losses++; } else if (e.t === 'point' && a.where === 'rally' && rally > 8) setTimeout(() => { say(`rally of ${rally}, best ${a.save.row}`); done = true; }, 1500); }; } }
-  if (now !== was) { was = now; say(now); setTimeout(() => (snap = now.replace(/ /g, '_')), a.where === 'after' ? 7000 : 1600); }
+  if (now !== was) { was = now; say(now); setTimeout(() => (snap = (a.where === 'after' ? 'film_' + a.stop.name : now).replace(/ /g, '_')), a.where === 'after' ? 4300 : 1600); }
   if (fh.play?.still) { button(false); button(true); }
   // Menus: the entry the game proposes, half a second after it has appeared; the slower game if it is offered.
   const all = [...document.querySelectorAll('.screen:not(.out) nav button:not([disabled])')], text = all.map((b) => b.innerText.replace(/\s+/g, ' ').trim()).join(' | ');
-  if (text !== seenMenu) { seenMenu = text; menuAt = t; } else if (text && !fh.controls.live && t - menuAt > 1900) { menuAt = t + 3000; const i = all.findIndex((b) => /slower/.test(b.innerText)); say(`menu: ${text}${i > 0 ? '  -> slower' : ''}`); if (i > 0) for (let k = 0; k < i; k++) tap('ArrowDown'); tap('Enter'); }
+  if (text !== seenMenu) { seenMenu = text; menuAt = t; if (text && a.where === 'after') setTimeout(() => (snap = `after_${a.stop.name}`), 1300); } else if (text && !fh.controls.live && t - menuAt > 1900) { menuAt = t + 3000; const i = all.findIndex((b) => /slower/.test(b.innerText)); say(`menu: ${text}${i > 0 ? '  -> slower' : ''}`); if (i > 0) for (let k = 0; k < i; k++) tap('ArrowDown'); tap('Enter'); }
   if (!done) requestAnimationFrame(watch);
 };
 addEventListener('error', (e) => say(`ERROR ${e.message}`)); addEventListener('unhandledrejection', (e) => say(`ERROR ${e.reason}`));

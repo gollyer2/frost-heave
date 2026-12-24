@@ -11,6 +11,7 @@ Everything to paste, in the order of the form.
 **Genre:** Sports. **Tags:** 3d, arcade, physics, singleplayer, snow, winter, one-button, skill-based.
 **Inputs:** keyboard, mouse. **Average session:** about half an hour. **Languages:** English.
 **Pictures:** cover `page/cover.png`, screenshots `page/1.jpg` to `page/5.jpg`.
+**Generative AI:** yes, for all four: code, graphics, sound, text. The game was made together with Claude, which wrote the programs that build the models, the pictures and the sounds. No image, video, voice or music generator was used.
 
 ---
 

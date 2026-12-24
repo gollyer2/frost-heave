@@ -58,6 +58,7 @@ One exchange takes about three seconds, a rally 10 to 25: read the rival's body,
 | Ball | 13.5 m/s, +4.5 % per point of value, +10 % for a perfect catch, +12 % for a clean release, +10 % for every extra turn, never above 30 m/s; radius 0.16 to 0.55 m |
 | One turn | 0.5 s for a light ball, 0.75 s for a heavy one |
 | Push back | 0.25 m per point of value, none on a perfect catch |
+| Elbow room | nobody swings a ball through the ice: beside the wall a heavy one takes you up to a metre towards the middle |
 
 **Controls:** WASD run, mouse aim, left button catch / swing / let go, Shift slide, Space jump, right button special snowball, Esc pause. The camera always faces the rival and you aim with a cursor, so there is no camera to fight with.
 
@@ -102,7 +103,9 @@ There are no strength upgrades. Everyone has the same body and the same numbers,
 
 - **Athletes:** about six heads tall, undyed wool and canvas, oversized mitts without fingers.
 - **Animation:** ready stance, run in four directions, slide, jump, land, pack, high and low catch, swing, five releases, pushed back, missed catch, knocked into the bank, climb out, win, lose. Hands stay on the ball and feet stay planted.
-- **Places:** one court kit in three settings: Oda's yard at dawn, a timber stadium in low sun, the same stadium at night with lanterns and northern lights for the final.
+- **Places:** Oda's yard, and a timber stadium by the lake.
+- **Light:** the cup takes one day. Bruno in the clear morning, Sanna at noon, Pim in the golden afternoon, Magnus at sunset with the first lanterns lit, Oda at night under the northern lights. The lesson and the ending are at dawn behind the house.
+- **Camera:** it flies in over the lake before the first match and comes down from the northern lights before the final. The last ball of every match is shown once more, slowly, from the side; a click skips it. That is not a film: the rules give the same for the same presses, so the match plays that exchange again.
 - **Impacts:** a short freeze on a perfect catch, heels carving trenches, low powder that clears at once so the mark underneath shows.
 - **Sound:** the ball circles you in stereo, and the thump in the mitts gets deeper as it grows. The crowd is cowbells and mittened clapping, joins in with every catch, and goes silent while a match ball is in the air.
 - No image generators. Everything is modelled in Blender or drawn by code. Sounds are made by our own scripts, nothing downloaded.
@@ -114,17 +117,22 @@ There are no strength upgrades. Everyone has the same body and the same numbers,
 - **Reaching and missing used to be a free dodge.** Now the ball takes you along.
 - **The hole in the bank** first had straight arms and looked like a cross. It is a star now.
 - **Our own ball instead of a physics engine:** bending, skimming and swinging follow the rules of the sport. The path between two steps is always checked, so nothing fast flies through anyone. A test does that at 40 m/s.
+- **The whoosh came too early in the slower game.** It tells you when to let go, but it was started as if time ran at full speed: 0.13 s early at 70 %, and only there, where people need it most. Now a test measures it at every speed.
+- **A ball swung beside the ice went through the ice.** Whoever swings one there now steps aside, as you would.
+- **The replay of the last ball is no film.** The same presses give the same match, so the rules simply play that exchange again, on the snow as it was before, for two cameras that are not allowed to help you while you play.
 - **Lanterns are numbers in a list, not lights of the scene.** That way day, dawn and night share one set of shaders. Together with some smaller changes this shortened the first start in Firefox from 14.6 to 8.5 seconds.
 
-**Balance, measured** with a test player of ordinary human limits (sees 0.25 s late, misses the moment by about 0.055 s), 200 matches to 15 each:
+**Balance, measured** with a test player of ordinary human limits (sees 0.25 s late, misses the moment by about 0.055 s), 1,000 matches to 15 each, always carrying the special snowball you would have by then:
 
 | Rival | Test player wins | A match lasts |
 |---|---|---|
-| Bruno | 65 % | 70 s |
-| Sanna | 48 % | 69 s |
-| Pim | 42 % | 72 s |
-| Magnus | 31 % | 73 s |
-| Oda | 18 % | 70 s |
+| Bruno | 64 % | 69 s |
+| Sanna | 50 % | 68 s |
+| Pim | 42 % | 70 s |
+| Magnus | 29 % | 74 s |
+| Oda | 18 % | 67 s |
+
+Nobody has to stop at a rival: after two defeats in a row the game offers to run slower. For a beginner (sees 0.30 s late, misses the moment by about 0.075 s) that raises the odds against Bruno from 33 % to 47 % at 85 % speed and 72 % at 70 %. Whoever has won the cup can also run it at 115 %.
 
 ## What the research changed
 
