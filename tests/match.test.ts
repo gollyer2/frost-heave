@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/sim/match.ts';
 import { newBall, launch } from '../src/sim/ball.ts';
-import { DT, PACK, turnTime } from '../src/sim/tune.ts';
+import { DT, PACK, SWING } from '../src/sim/tune.ts';
 import { count, find, incoming, play } from './help.ts';
 
 test('a hit scores the full value of the ball', () => {
@@ -43,7 +43,7 @@ test('a longer press packs a heavier ball, three layers at most', () => {
     const th = find(log, 'throw');
     assert.ok(th, 'no serve');
     assert.equal(th.value, v); assert.equal(th.turn, 1); assert.equal(m.phase === 'serve', false);
-    assert.ok(Math.abs(th.at - 0.1 - Math.max(s, PACK.first) - turnTime(v)) < 0.05, `${th.at}`);
+    assert.ok(Math.abs(th.at - 0.1 - Math.max(s, PACK.first) - SWING.snap) < 0.05, `${th.at}`);
   }
 });
 

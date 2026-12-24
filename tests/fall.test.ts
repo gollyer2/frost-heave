@@ -31,7 +31,7 @@ test('whoever is hit flies into the bank behind them, lies there and climbs out 
 test('whoever is pushed into the bank sinks in where they stand', () => {
   const { m, arrives } = incoming({ value: 9, z: 9.3 }), a = m.a[0];
   let x = 9;
-  const log = play(m, 4.5, { hold: [[arrives - 0.08, 9]] }, {}, () => { if (a.hands === 'down' && x === 9) x = a.x; });
+  const log = play(m, 4.5, { hold: [[arrives - 0.08, arrives + 1]] }, {}, () => { if (a.hands === 'down' && x === 9) x = a.x; });
   assert.equal(find(log, 'point')!.why, 'buried');
   assert.ok(Math.abs(a.x - x) < 0.3);
   assert.equal(a.hands, 'free');

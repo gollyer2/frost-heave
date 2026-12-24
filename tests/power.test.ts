@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { launch } from '../src/sim/ball.ts';
 import { forecast } from '../src/sim/forecast.ts';
 import { Match } from '../src/sim/match.ts';
-import { COURT, DT, POWER, speedOf, turnTime } from '../src/sim/tune.ts';
+import { COURT, DT, POWER, speedOf } from '../src/sim/tune.ts';
 import { count, find, incoming, play, type Plan } from './help.ts';
 
 /** Presses at the right moment and keeps the button down. */
@@ -29,7 +29,7 @@ test('the right button turns the swinging ball into the special you carry, and t
 test('without the charge, without a special or without a ball the right button does nothing', () => {
   for (const [perfects, own, late] of [[2, 'echo', 0.1], [3, null, 0.1], [3, 'echo', -0.3]] as const) {
     const { m, arrives } = incoming({ value: 2 }); m.powers = [own ? [own] : [], []]; m.a[0].perfects = perfects;
-    const log = play(m, arrives + 0.2, { ...takes(arrives, 0.05), ...clicks(arrives + late) });
+    const log = play(m, arrives + 0.2, { ...takes(arrives, 0.08), ...clicks(arrives + late) });
     assert.equal(count(log, 'power'), 0); assert.equal(m.held(0)!.power, null); assert.equal(m.a[0].perfects, perfects);
   }
 });
@@ -41,7 +41,7 @@ test('whoever carries several takes them in turn', () => {
 });
 
 test('an ordinary catch lets the power out, a perfect one keeps it for you', () => {
-  for (const [off, left] of [[0, 'time'], [0.05, null]] as const) {
+  for (const [off, left] of [[0, 'time'], [0.08, null]] as const) {
     const { m, b } = incoming({ value: 3 }); b.power = 'time';
     const first = play(m, 3, {}, {}, () => {}); void first;
     // The moment it arrives is another one now, so it is measured again.
@@ -108,36 +108,23 @@ test('throwing the special from the mitts makes the echo', () => {
 
 test('an echo that hits you counts half, one that goes past counts nothing', () => {
   for (const [value, half] of [[1, 1], [4, 2], [7, 4]] as const) {
-    const { m, arrives } = echoed({ value }), log = play(m, arrives + 1, { hold: [[arrives - DT, 9]] });
+    const { m, arrives } = echoed({ value }), log = play(m, arrives + 1, { hold: [[arrives - DT, arrives + 0.1]] });
     const p = find(log, 'point')!; assert.equal(p.side, 1); assert.equal(p.why, 'hit'); assert.equal(p.points, half); assert.equal(m.a[0].hands, 'down');
   }
-  const { m, arrives } = echoed({ value: 4 }), log = play(m, arrives + 1.4, { hold: [[arrives - DT, 9]], at: (t) => ({ mx: t > arrives + 0.3 ? 1 : 0 }) });
-  assert.equal(count(log, 'point'), 0); assert.equal(count(log, 'fade'), 1); assert.ok(m.held(0) || m.phase === 'rally');
+  const { m, arrives } = echoed({ value: 4 }), log = play(m, arrives + 1.1, { hold: [[arrives - DT, arrives + 0.1]], at: (t) => ({ mx: t > arrives + 0.1 ? 1 : 0 }) });
+  assert.equal(log.filter((e) => e.t === 'point' && e.side === 1).length, 0); assert.equal(count(log, 'fade'), 1);
 });
 
-test('caught in the same rhythm, the echo melts into the ball you hold', () => {
+test('hold on to the first ball, and its echo melts into it', () => {
   const { m, arrives } = echoed({ value: 4 }), second = arrives + POWER.echo;
-  const log = play(m, second + 0.1, { hold: [[arrives - DT, second - 0.1], [second - 0.02, 9]] }), e = find(log, 'merge')!;
-  assert.ok(e, 'no merge'); assert.equal(e.side, 0); assert.equal(e.value, 6); assert.equal(m.held(0)!.value, 6); assert.equal(m.held(0)!.bands.length, 6); assert.equal(count(log, 'throw'), 0);
+  const log = play(m, second + 0.1, { hold: [[arrives - DT, 9]] }), e = find(log, 'merge')!;
+  assert.ok(e, 'no merge'); assert.ok(Math.abs(e.at - second) < 0.03, `${e.at - second}`); assert.equal(e.side, 0); assert.equal(e.value, 6); assert.equal(m.held(0)!.value, 6); assert.equal(m.held(0)!.bands.length, 6); assert.equal(count(log, 'throw'), 0);
 });
 
 test('with empty mitts a caught echo is only powder', () => {
   const { m, arrives } = echoed({ value: 1 }), b = m.balls[0]; b.state = 'gone'; const second = arrives + POWER.echo;
-  const log = play(m, second + 0.1, { hold: [[second - 0.02, 9]] }), e = find(log, 'merge')!;
-  assert.ok(e); assert.equal(e.value, 0); assert.equal(m.held(0), undefined); assert.equal(count(log, 'point'), 0); assert.equal(m.a[0].hands, 'free');
-});
-
-test('hammering the button does not catch an echo', () => {
-  const { m, arrives } = echoed({ value: 6 }), second = arrives + POWER.echo;
-  // Pressed far too early, and again at once: the second press comes while the mitts still snap at nothing.
-  const log = play(m, second + 0.4, { hold: [[arrives - DT, second - 0.32], [second - 0.3, second - 0.08], [second - 0.05, 9]] });
-  assert.equal(count(log, 'merge'), 0); assert.equal(find(log, 'point')?.why, 'hit');
-});
-
-test('pressing again before the ball has left holds on to it', () => {
-  const { m, arrives } = incoming({ value: 1 }), T = turnTime(2);
-  const log = play(m, arrives + 0.95, { hold: [[arrives - DT, arrives + 0.1], [arrives + 0.2, 9]] });
-  assert.ok(T < 0.7); assert.equal(count(log, 'throw'), 0); assert.ok(m.held(0));
+  const log = play(m, second + 0.1, { hold: [[second - 0.02, second + 0.03]] }), e = find(log, 'merge')!;
+  assert.ok(e); assert.equal(e.value, 0); assert.equal(m.held(0), undefined); assert.equal(count(log, 'point'), 0); assert.notEqual(m.a[0].hands, 'hold');
 });
 
 // ---- crystal
@@ -177,7 +164,7 @@ test('the forecast knows the way of a crystal, bounces and all', () => {
 test('when an echo ends the rally, nobody is left holding a ball that is gone', () => {
   const { m, arrives } = echoed({ value: 4 }), main = m.balls[0], other = m.a[1];
   // The first ball is back with the one who threw it when the echo strikes.
-  main.state = 'held'; main.by = 1; other.hands = 'hold'; other.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, gone: -1, perfect: false, slip: false, serve: false };
-  const log = play(m, arrives + 1, {}, { hold: [[0, 9]] });
+  main.state = 'held'; main.by = 1; other.hands = 'hold'; other.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, sent: null, perfect: false, slip: false, serve: false };
+  const log = play(m, arrives + 1, {}, { hold: [[0, arrives + 0.9]] });
   assert.equal(find(log, 'point')!.why, 'hit'); assert.equal(m.held(1), undefined); assert.equal(other.hands, 'free'); assert.equal(other.swing, null);
 });

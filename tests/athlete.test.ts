@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { move, newAthlete, noInput, type Input } from '../src/sim/athlete.ts';
-import { COURT, DT, JUMP, RUN, SLIDE } from '../src/sim/tune.ts';
+import { COURT, DT, JUMP, RUN, SLIDE, pushOf, pushTime } from '../src/sim/tune.ts';
 
 const go = (a = newAthlete(0), i: Partial<Input> = {}, s = 1, each?: (t: number) => void) => {
   for (let k = 0; k < Math.round(s / DT); k++) { move(a, { ...noInput(a.side), ...i, slide: !!i.slide && k === 0, jump: !!i.jump && k === 0 }, DT); each?.((k + 1) * DT); }
@@ -77,4 +77,11 @@ test('in the air you keep your way and can only steer a little', () => {
   go(a, { mx: 1, jump: true }, DT);
   go(a, { mx: -1 }, 0.1);
   assert.ok(a.vx > 2.5, `${a.vx}`);
+});
+
+test('a push ends exactly where it should, however long it takes', () => {
+  for (let v = 1; v <= 9; v++) {
+    const a = newAthlete(0); a.z = 5; a.push = pushOf(v); a.pushT = 0; a.pushAll = pushTime(v); go(a, {}, pushTime(v) + 0.1);
+    assert.ok(Math.abs(a.z - 5 - pushOf(v)) < 1e-6, `value ${v}: at ${a.z}`); assert.equal(a.push, 0);
+  }
 });

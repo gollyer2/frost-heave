@@ -1,5 +1,5 @@
 import { ahead, clamp, type Side } from './court.ts';
-import { COURT, POWER, THROW, radius } from './tune.ts';
+import { AIM, COURT, POWER, THROW, radius } from './tune.ts';
 
 export type Kind = 'drive' | 'curve' | 'skim' | 'lob' | 'smash';
 
@@ -46,9 +46,14 @@ export function newBall(by: Side, value: number): Ball {
 const HEIGHT = 1.05; // where a drive arrives
 const KEEP = 3; // no ball ever rolls slower than this, so every rally ends
 
+/** Where a throw goes for a place somebody points at. Without a depth every kind finds its own; foe is where the other one stands. */
+export function goal(kind: Kind, by: Side, ax: number, az: number, foe: number): [number, number] {
+  return [ax, az || ahead(by) * (kind === 'lob' ? AIM.lob : kind === 'smash' ? clamp(Math.abs(foe) - AIM.smash, 1.6, 8) : AIM.deep)];
+}
+
 /**
  * Sends a ball off from where it is to a point on the snow. What it does on the way depends on the kind:
- * run is how fast the thrower was moving along x, and only a curve asks for it.
+ * run says how much and to which side a curve bends, as if the thrower ran that fast along x.
  */
 export function launch(b: Ball, kind: Kind, ax: number, az: number, speed: number, run = 0): void {
   const f = ahead(b.by), r = radius(b.value), v = Math.min(speed, 40);
@@ -75,8 +80,8 @@ export function launch(b: Ball, kind: Kind, ax: number, az: number, speed: numbe
     b.vx = ux * v * 0.95; b.vz = uz * v * 0.95; b.vy = 0;
     return;
   }
-  // Drive and curve: nearly flat, chest high where the rival usually stands.
-  const g = 2, t = 11 / v;
+  // Drive and curve: nearly flat, and chest high where they are aimed.
+  const g = 2, t = Math.max(L, 7) / v;
   b.fall = g; b.vy = (HEIGHT - b.y) / t + (g * t) / 2;
   b.vx = ux * v; b.vz = uz * v;
   if (kind === 'curve') {

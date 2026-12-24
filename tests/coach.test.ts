@@ -38,7 +38,7 @@ test('the coach catches what comes, or lets it go by when that is the lesson', (
     let thrown = 0;
     const { log } = drill((c, m) => { c.drill = { takes, gives: null }; m.a[1].z = -5; }, 12, (m) => {
       if (m.phase === 'rally' && !m.balls.length) return;
-      if (m.a[0].hands === 'free' && !m.balls.length && m.a[1].hands === 'free' && thrown < 3) { thrown++; m.give(0, 2); m.a[0].swing!.gone = 0; }
+      if (m.a[0].hands === 'free' && !m.balls.length && m.a[1].hands === 'free' && thrown < 3) { thrown++; m.give(0, 2); }
     });
     const caught = log.filter((e) => e.t === 'catch' && e.side === 1).length; assert.ok(takes ? caught >= 1 : caught === 0, `${caught} caught, takes ${takes}`);
   }
@@ -59,7 +59,7 @@ test('the coach makes every ball special again when that is the lesson', () => {
   for (let k = 0; k < 14 / DT && halts < 2; k++) {
     m.step(noInput(0), c.input(m)); for (const e of m.events) if (e.t === 'halt' && e.side === 1) halts++;
     // Somebody sends it back plain.
-    const b = m.balls[0]; if (b && b.state === 'fly' && b.by === 1 && b.z > 4 && !thrown) { thrown++; m.give(0, 3); m.a[0].swing!.gone = 0; }
+    const b = m.balls[0]; if (b && b.state === 'fly' && b.by === 1 && b.z > 4 && !thrown) { thrown++; m.give(0, 3); }
   }
   assert.equal(halts, 2);
 });

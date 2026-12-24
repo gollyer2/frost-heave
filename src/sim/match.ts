@@ -1,7 +1,7 @@
 import { buriedBy, inAir, isSliding, knock, move, newAthlete, tumble, type Athlete, type Input } from './athlete.ts';
-import { aimedAt, fly, halts, launch, newBall, type Ball, type Kind, type Power } from './ball.ts';
+import { aimedAt, fly, goal, halts, launch, newBall, type Ball, type Kind, type Power } from './ball.ts';
 import { ahead, other, right, type Side } from './court.ts';
-import { highEnough, inReach, kindOf, lateFor, newSwing, elbow, orbit, orbitHeight, seen, strikes, turn } from './swing.ts';
+import { armTo, elbow, inReach, letGo, newSwing, orbit, orbitHeight, seen, snap, speedFor, strikes, turn } from './swing.ts';
 import { BODY, CATCH, DT, PACK, POINTS, POWER, REST, SWING, THROW, pushOf, pushTime, radius, speedOf } from './tune.ts';
 
 export type Why = 'hit' | 'past' | 'buried' | 'crumbled';
@@ -48,7 +48,6 @@ export class Match {
   /** What happened in the last step. */
   events: MatchEvent[] = [];
   private rest = 0;
-  private down: [boolean, boolean] = [false, false];
 
   constructor(o: { first?: Side; target?: number } = {}) {
     this.server = o.first ?? 0;
@@ -70,7 +69,7 @@ export class Match {
   give(s: Side, value: number, power: Power | null = null): void {
     const a = this.a[s], b = newBall(s, value); b.state = 'held'; b.power = power; b.bands = Array.from({ length: value }, (_, k) => ((value - 1 - k) % 2 ? other(s) : s));
     b.x = a.x; b.y = 1; b.z = a.z + ahead(s) * 0.5; this.balls = [b]; this.to(a, 'hold');
-    a.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, gone: -1, perfect: false, slip: false, serve: false }; this.set('rally');
+    a.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, sent: null, perfect: false, slip: false, serve: false }; this.set('rally');
   }
 
   /** The ball falls to powder and nobody loses anything: a lesson goes on to the next exercise. */
@@ -84,7 +83,6 @@ export class Match {
     this.events = [];
     this.t += DT; this.phaseT += DT;
     const inputs = [i0, i1] as const;
-    this.down = [i0.down, i1.down];
     for (const s of [0, 1] as const) if (this.a[s].hands === 'down') tumble(this.a[s], DT, this.events); else move(this.a[s], inputs[s], DT, this.events);
     for (const s of [0, 1] as const) this.hands(this.a[s], inputs[s]);
     for (const b of this.balls) if (b.state === 'fly' || b.state === 'stuck' || b.state === 'wait') this.flight(b);
@@ -98,16 +96,17 @@ export class Match {
 
   private hands(a: Athlete, i: Input): void {
     const s = a.side;
-    if (a.hands === 'locked' && a.handsT >= CATCH.locked) this.to(a, 'free');
-    if (a.hands === 'reach' && a.handsT > CATCH.early) { this.to(a, 'locked'); this.events.push({ t: 'miss', side: s }); }
+    a.lean = a.hands === 'hold' || a.hands === 'pack' ? Math.sign(i.lean) : 0;
+    if (a.hands === 'reach' && !i.down && a.handsT > CATCH.early) { this.to(a, 'free'); if (this.phase === 'rally') this.events.push({ t: 'miss', side: s }); }
 
-    if (a.hands === 'free' && i.press) {
+    // Whenever the button is down and the hands are free, the mitts are open: also if it went down while they were busy.
+    if (i.down && (a.hands === 'free' || a.hands === 'reach')) {
       if (this.phase === 'serve' && this.server === s && !inAir(a) && !isSliding(a)) {
         const b = newBall(s, 1); b.state = 'pack'; b.bands = [s];
         this.balls.push(b); this.to(a, 'pack'); this.events.push({ t: 'pack', side: s, value: 1 });
-      } else {
-        const b = this.balls.find((q) => this.comesTo(q, s) && q.since >= 0 && (q.wait > 0 || q.since <= lateFor(a) + 1e-9) && (q.state === 'stuck' || inReach(a, q)));
-        if (b) this.catch(a, b, b.since); else this.to(a, 'reach');
+      } else if (a.hands === 'free') {
+        const b = i.press && this.balls.find((q) => this.comesTo(q, s) && q.since >= 0 && (q.wait > 0 || q.since <= CATCH.late + 1e-9) && (q.state === 'stuck' || inReach(a, q)));
+        if (b) this.catch(a, b, b.since); else { this.to(a, 'reach'); if (!i.press) a.handsT = CATCH.perfect * 2; }
       }
     }
 
@@ -117,11 +116,6 @@ export class Match {
       if (i.special && own.length && a.perfects >= POWER.need && !b.power) {
         b.power = own[this.used[s]++ % own.length]; a.perfects = 0; this.events.push({ t: 'power', side: s, power: b.power, value: b.value });
       }
-      if (i.press) {
-        if (a.swing && !a.swing.serve) a.swing.gone = -1; // it stays after all
-        // The mitts are full, but an echo can still be taken along.
-        if (a.grab > CATCH.locked) { a.grab = 0; const e = this.balls.find((q) => q.echo && this.comesTo(q, s) && q.since >= 0 && q.since <= lateFor(a) + 1e-9 && (q.state === 'stuck' || inReach(a, q))); if (e) this.merge(a, e, e.since); }
-      }
     }
     if (a.hands === 'pack' && b) {
       const v = Math.min(this.pack, 1 + Math.floor(a.handsT / PACK.layer + 1e-6));
@@ -129,7 +123,7 @@ export class Match {
       b.x = a.x; b.z = a.z + ahead(s) * 0.42; b.y = 0.62;
       if (!i.down && a.handsT >= PACK.first) {
         this.to(a, 'hold'); b.state = 'held';
-        a.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, gone: 0, perfect: false, slip: false, serve: true };
+        a.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, sent: null, perfect: false, slip: false, serve: true }; letGo(a, a.swing, b.value, i);
         this.set('rally');
       }
     } else if (a.hands === 'hold' && b && a.swing) this.swinging(a, b, i);
@@ -137,17 +131,14 @@ export class Match {
 
   private swinging(a: Athlete, b: Ball, i: Input): void {
     const w = a.swing!, s = a.side;
-    if (!i.down && w.gone < 0) w.gone = 0;
+    if (!i.down && !w.sent) letGo(a, w, b.value, i);
     // Nobody can swing a ball through the ice: a heavy one takes you a step away from it.
     const over = Math.abs(a.x) - elbow(b.value); if (over > 0) { a.x -= Math.sign(a.x) * Math.min(over, SWING.aside * DT); if (a.vx * a.x > 0) a.vx = 0; }
     if (a.push > 0) {
       if (buriedBy(a) && !this.sure[s]) return this.point(b, 'buried', s);
-    } else {
-      const passed = turn(w, b.value, DT);
-      if (passed) this.events.push({ t: 'pass', side: s, turn: w.passes, value: b.value });
-      const near = w.passes > 0 && w.sincePass <= SWING.clean + 1e-9;
-      if (w.gone >= 0 && near) return this.heave(a, b, i, !w.serve && (w.gone <= SWING.clean + 1e-9 || w.gone < w.sincePass));
-      if (w.passes >= SWING.turns && !near) return this.point(b, 'crumbled', s);
+    } else if (w.sent) { if (snap(w, DT)) return this.heave(a, b); } else {
+      if (turn(w, b.value, DT)) this.events.push({ t: 'pass', side: s, turn: w.passes, value: b.value });
+      if (w.passes >= SWING.turns && w.sincePass > SWING.clean + 1e-9) return this.point(b, 'crumbled', s);
     }
     // Round the body: from the place it was caught to its proper distance.
     const at = Math.min(a.handsT / 0.1, 1), d = a.push > 0 ? BODY.r + radius(b.value) : orbit(b.value);
@@ -155,14 +146,14 @@ export class Match {
     b.x += (x - b.x) * at; b.y += (y - b.y) * Math.min(at, 0.35); b.z += (z - b.z) * at;
   }
 
-  private heave(a: Athlete, b: Ball, i: Input, clean: boolean): void {
-    const w = a.swing!, kind = kindOf(a), turnNo = w.passes;
-    const speed = Math.min(speedOf(b.value) * (w.perfect ? THROW.perfect : 1) * (clean ? THROW.clean : 1) * (1 + THROW.turn * (turnNo - 1)), THROW.top);
+  private heave(a: Athlete, b: Ball): void {
+    const w = a.swing!, { kind, clean, turns, lean, ax, az } = w.sent!;
+    const speed = speedFor(w, b.value, turns, clean);
     b.x = a.x; b.z = a.z + orbit(b.value) * ahead(a.side);
-    launch(b, kind, i.ax, i.az, speed, a.vx);
+    launch(b, kind, ...goal(kind, a.side, ax, az, this.a[other(a.side)].z), speed, lean * THROW.lean);
     if (b.power === 'echo') this.shadow(b);
     a.swing = null; this.to(a, 'free');
-    this.events.push({ t: 'throw', side: a.side, kind, speed, clean, turn: turnNo, value: b.value });
+    this.events.push({ t: 'throw', side: a.side, kind, speed, clean, turn: Math.max(1, Math.round(turns)), value: b.value });
   }
 
   private comesTo = (b: Ball, s: Side) => aimedAt(b) === s && (b.state === 'fly' || b.state === 'stuck');
@@ -175,8 +166,8 @@ export class Match {
   /** An echo melts into the ball in the mitts, or falls apart in them. */
   private merge(a: Athlete, e: Ball, off: number): void {
     const b = this.held(a.side), perfect = Math.abs(off) <= CATCH.perfect + 1e-9;
-    e.state = 'gone'; a.grab = 9; if (perfect) this.perfect(a);
-    if (b) { if (b.value < POINTS.most) { b.value++; b.bands.push(a.side); } if (a.swing && !this.down[a.side]) a.swing.gone = 0; } else this.to(a, 'free');
+    e.state = 'gone'; if (perfect) this.perfect(a);
+    if (b) { if (b.value < POINTS.most) { b.value++; b.bands.push(a.side); } } else this.to(a, 'free');
     this.events.push({ t: 'merge', side: a.side, perfect, value: b?.value ?? 0, off, x: e.x, y: e.y, z: e.z });
   }
 
@@ -188,7 +179,6 @@ export class Match {
     if (!perfect) b.power = null; // only a perfect catch keeps the power in
     b.state = 'held'; b.by = a.side; b.since = -1; b.vx = b.vy = b.vz = 0; b.wait = b.banks = 0; b.rush = 1;
     a.swing = newSwing(a, b, perfect, slip);
-    if (!this.down[a.side]) a.swing.gone = 0;
     if (perfect) this.perfect(a);
     else { a.push = pushOf(came); a.pushT = 0; a.pushAll = pushTime(came); a.vx *= 0.3; a.vz = 0; if (isSliding(a)) a.slide = -1; }
     this.to(a, 'hold');
@@ -221,7 +211,8 @@ export class Match {
     const there = b.state === 'stuck' || inReach(a, b);
     if (there && b.since < 0) b.since = 0;
     if (there && a.hands === 'reach') { this.catch(a, b, -a.handsT); return true; }
-    if (there && b.echo && a.hands === 'hold' && a.grab <= CATCH.early) { this.merge(a, b, -a.grab); return true; }
+    // Whoever still holds on to the first ball takes its echo along.
+    if (there && b.echo && a.hands === 'hold' && !a.swing?.sent) { this.merge(a, b, -9); return true; }
     if (!moves) return false; // it hangs in the air: nobody is hurt, but it can be plucked
     const open = a.hands === 'free' || (b.echo && a.hands === 'hold');
     if (b.state === 'stuck') {
@@ -229,7 +220,7 @@ export class Match {
       if (b.since > CATCH.late || !open) return this.struck(a, b);
     } else if (strikes(a, b, DT)) {
       // A press that comes a moment too late still counts, so the ball waits on the chest that long.
-      if (open && highEnough(a, b) && b.since <= CATCH.late) { b.state = 'stuck'; if (b.since < 0) b.since = 0; }
+      if (open && armTo(a, b.y, radius(b.value)) > 0 && b.since <= CATCH.late) { b.state = 'stuck'; if (b.since < 0) b.since = 0; }
       else return this.struck(a, b);
     }
     return false;

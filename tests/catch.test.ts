@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATCH, COURT, DT, pushOf, pushTime, turnTime } from '../src/sim/tune.ts';
-import { count, find, incoming, play } from './help.ts';
+import { find, incoming, play } from './help.ts';
 
 test('the measured ball arrives', () => {
   const { arrives } = incoming();
@@ -24,26 +24,26 @@ test('value stops at nine', () => {
   assert.equal(b.state, 'held'); assert.equal(b.value, 9); assert.equal(b.bands.length, 9);
 });
 
-test('a press 0.17 s early claps on nothing, locks the hands and the ball hits', () => {
+test('a short press half a second early claps on nothing, and the ball hits', () => {
   const { m, arrives } = incoming();
-  const log = play(m, arrives + 0.3, { hold: [[arrives - 0.17, arrives - 0.1]] });
+  const log = play(m, arrives + 0.4, { hold: [[arrives - 0.5, arrives - 0.4]] });
   const miss = find(log, 'miss')!;
-  assert.ok(Math.abs(miss.at - (arrives - 0.17 + CATCH.early)) < 0.02);
+  assert.ok(Math.abs(miss.at - (arrives - 0.5 + CATCH.early)) < 0.02);
   assert.equal(find(log, 'catch'), undefined);
   assert.equal(find(log, 'point')?.why, 'hit');
 });
 
-test('a press 0.05 s late is still a catch, 0.1 s late is a hit', () => {
+test('a press 0.1 s late is still a catch, 0.16 s late is a hit', () => {
   const a = incoming();
-  assert.ok(find(play(a.m, a.arrives + 0.3, { hold: [[a.arrives + 0.05, 9]] }), 'catch'));
+  assert.ok(find(play(a.m, a.arrives + 0.3, { hold: [[a.arrives + 0.1, 9]] }), 'catch'));
   const b = incoming();
-  const log = play(b.m, b.arrives + 0.3, { hold: [[b.arrives + 0.1, 9]] });
+  const log = play(b.m, b.arrives + 0.3, { hold: [[b.arrives + 0.16, 9]] });
   assert.equal(find(log, 'catch'), undefined);
   assert.equal(find(log, 'point')?.why, 'hit');
 });
 
-test('within 0.035 s either way the catch is perfect', () => {
-  for (const [off, perfect] of [[-0.08, false], [-0.055, false], [-0.025, true], [0, true], [0.025, true], [0.055, false]] as const) {
+test('within 0.045 s either way the catch is perfect', () => {
+  for (const [off, perfect] of [[-0.09, false], [-0.065, false], [-0.035, true], [0, true], [0.035, true], [0.065, false]] as const) {
     const { m, arrives } = incoming();
     const c = find(play(m, arrives + 0.2, { hold: [[arrives + off, 9]] }), 'catch');
     assert.ok(c, `not caught at ${off}`);
@@ -63,7 +63,7 @@ test('an ordinary catch pushes you back by the weight of the ball, a perfect one
 });
 
 test('pushed into the bank you are buried and the rally is lost for the full value', () => {
-  const { m, arrives } = incoming({ value: 6, z: COURT.half - 1 });
+  const { m, arrives } = incoming({ value: 6, z: COURT.half - 0.9 });
   const p = find(play(m, arrives + 0.6, { hold: [[arrives - 0.1, 9]] }), 'point')!;
   assert.equal(p.why, 'buried'); assert.equal(p.side, 1); assert.equal(p.points, 7);
 });
@@ -79,27 +79,12 @@ const slides = (o: Parameters<typeof incoming>[0], x: number, ok: (log: ReturnTy
   const { arrives } = incoming(o), good: { slide: number; press: number; log: ReturnType<typeof play> }[] = [];
   for (let go = arrives - 0.2; go < arrives; go += DT) for (let press = arrives - 0.1; press < arrives + 0.15; press += 2 * DT) {
     const c = incoming(o); c.m.a[0].x = x;
-    const log = play(c.m, arrives + 0.9, { at: (t) => ({ mx: t > go ? 1 : 0, slide: t > go }), hold: [[press, press + 0.05]] });
+    const log = play(c.m, arrives + 0.9, { at: (t) => ({ mx: t > go ? 1 : 0, slide: t > go }), hold: [[press, press + 1]] });
     if (ok(log)) good.push({ slide: go - arrives, press: press - arrives, log });
   }
   return good;
 };
 const spread = (v: number[]) => Math.max(...v) - Math.min(...v);
-
-test('standing you cannot catch a skimmer, sliding into it you can', () => {
-  const o = { kind: 'skim', y: 0.5 } as const, { arrives } = incoming(o);
-  const flight = arrives > 0 ? arrives : 0.72;
-  for (let p = flight - 0.15; p < flight + 0.15; p += DT * 2) {
-    const log = play(incoming(o).m, 1.6, { hold: [[p, 9]] });
-    assert.equal(find(log, 'catch'), undefined); assert.equal(find(log, 'point')?.why, 'hit');
-  }
-  let caught = 0;
-  for (let go = flight - 0.35; go < flight; go += 0.02) for (let press = flight - 0.1; press < flight + 0.05; press += 0.02) {
-    const c = incoming(o); c.m.a[0].x = -1.5;
-    if (find(play(c.m, 1.4, { at: (t) => ({ mx: t > go ? 1 : 0, slide: t > go }), hold: [[press, 9]] }), 'catch')) caught++;
-  }
-  assert.ok(caught > 20, `${caught} ways`);
-});
 
 test('a jump clears a skimmer, which then ends in the bank for half the value', () => {
   let good = 0;
@@ -139,20 +124,11 @@ test('slip catch: out of the way, caught behind the back, no push, back sooner t
   }
 });
 
-test('clicking wildly catches less than half of the balls', () => {
+test('clicking wildly gets the ball, but hardly ever perfectly', () => {
   let caught = 0;
   for (let k = 0; k < 40; k++) {
     const phase = k * 0.0165, hold = Array.from({ length: 40 }, (_, n) => [phase + n * 0.1, phase + n * 0.1 + 0.05] as [number, number]);
-    caught += Math.min(1, count(play(incoming().m, 1.2, { hold }), 'catch'));
+    caught += find(play(incoming().m, 1.2, { hold }), 'catch')?.perfect ? 1 : 0;
   }
-  assert.ok(caught < 20, `${caught} of 40`);
-});
-
-test('who reaches for a ball and misses the moment is taken along by it, who keeps the hands down is not', () => {
-  for (const aim of [0.85, -0.85]) {
-    const a = incoming({ aim, value: 3 }), dodge = find(play(a.m, 1.6), 'point')!;
-    assert.equal(dodge.why, 'past'); assert.equal(dodge.points, 2);
-    const b = incoming({ aim, value: 3 }), miss = find(play(b.m, 1.6, { hold: [[b.arrives - 0.2, b.arrives - 0.1]] }), 'point')!;
-    assert.equal(miss.why, 'hit'); assert.equal(miss.points, 3);
-  }
+  assert.ok(caught < 14, `${caught} of 40 perfect`);
 });

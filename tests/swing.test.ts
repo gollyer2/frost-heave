@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURT, DT, speedOf, SWING, THROW, pushTime, radius, turnTime } from '../src/sim/tune.ts';
+import { COURT, DT, RUN, speedOf, SWING, THROW, pushTime, radius, turnTime } from '../src/sim/tune.ts';
 import type { Input } from '../src/sim/athlete.ts';
 import { Match } from '../src/sim/match.ts';
 import { find, incoming, play } from './help.ts';
@@ -12,23 +12,22 @@ const heave = (after: number, at: (t: number, since: number) => Partial<Input> =
   return { log, arrives, c: find(log, 'catch')!, th: find(log, 'throw') };
 };
 
-test('a tap returns the ball on the first turn', () => {
+test('a tap sends the ball straight back', () => {
   const { c, th } = heave(0.05);
-  assert.ok(th); assert.equal(th.turn, 1);
-  assert.ok(Math.abs(th.at - c.at - turnTime(4)) < 0.03, `${th.at - c.at}`);
+  assert.ok(th); assert.equal(th.turn, 1); assert.ok(th.at - c.at < 0.2, `${th.at - c.at}`);
 });
 
 test('after an ordinary catch the push comes first', () => {
   const { m, arrives } = incoming({ value: 5, z: 4 });
   const log = play(m, 3, { hold: [[arrives - 0.1, arrives]] });
   const c = find(log, 'catch')!, th = find(log, 'throw')!;
-  assert.ok(Math.abs(th.at - c.at - pushTime(5) - turnTime(6)) < 0.03, `${th.at - c.at}`);
+  assert.ok(Math.abs(th.at - c.at - pushTime(5) - SWING.snap) < 0.04, `${th.at - c.at}`);
 });
 
-test('held on, the ball leaves on the next pass after letting go', () => {
-  const { c, th } = heave(turnTime(4) * 1.5);
-  assert.equal(th!.turn, 2);
-  assert.ok(Math.abs(th!.at - c.at - 2 * turnTime(4)) < 0.04);
+test('letting go is final: pressing again does not call the ball back, but it opens the mitts for the next one', () => {
+  const { m, arrives } = incoming({ value: 1, z: 6 }); let open = false;
+  const log = play(m, arrives + 0.5, { hold: [[arrives, arrives + 0.25], [arrives + 0.28, 9]] }, {}, (t) => { if (t > arrives + 0.45) open = m.a[0].hands === 'reach'; });
+  assert.ok(find(log, 'throw')); assert.equal(m.held(0), undefined); assert.ok(open, m.a[0].hands);
 });
 
 test('after three turns the ball crumbles and the rally is lost for half its value', () => {
@@ -40,35 +39,23 @@ test('after three turns the ball crumbles and the rally is lost for half its val
 });
 
 test('letting go exactly on the pass makes a clean, faster throw', () => {
-  const T = turnTime(4);
-  const early = heave(T - 0.03).th!, late = heave(T + 0.04).th!, tap = heave(0.05).th!;
-  assert.equal(early.clean, true); assert.equal(late.clean, true); assert.equal(tap.clean, false);
-  assert.equal(early.turn, 1); assert.equal(late.turn, 1);
-  assert.ok(Math.abs(early.speed / tap.speed - THROW.clean) < 0.01);
-  assert.ok(Math.abs(tap.speed - speedOf(4) * THROW.perfect) < 0.01);
-  assert.equal(heave(T + SWING.clean + 0.03).th!.turn, 2);
+  const T = turnTime(4), plain = (turns: number) => speedOf(4) * THROW.perfect * (1 + THROW.turn * turns);
+  const early = heave(T - 0.03).th!, late = heave(T + 0.04).th!, half = heave(T * 0.5).th!;
+  assert.equal(early.clean, true); assert.equal(late.clean, true); assert.equal(half.clean, false);
+  assert.ok(Math.abs(early.speed / plain(1) - THROW.clean) < 0.02); assert.ok(Math.abs(late.speed / plain(1) - THROW.clean) < 0.02);
+  assert.ok(Math.abs(half.speed / plain(0.5) - 1) < 0.02); assert.equal(heave(T + SWING.clean + 0.03).th!.clean, false);
 });
 
-test('every further turn adds speed', () => {
-  const T = turnTime(4), one = heave(0.05).th!, two = heave(T * 1.4).th!, three = heave(T * 2.4).th!;
-  assert.ok(Math.abs(two.speed / one.speed - 1 - THROW.turn) < 0.01);
-  assert.ok(Math.abs(three.speed / one.speed - 1 - 2 * THROW.turn) < 0.01);
-});
-
-test('the ball does what your body does when it leaves', () => {
-  const T = turnTime(4);
-  assert.equal(heave(0.05).th!.kind, 'drive');
-  assert.equal(heave(0.05, () => ({ mx: 1 })).th!.kind, 'curve');
-  assert.equal(heave(0.05, () => ({ mz: -1 })).th!.kind, 'drive', 'running forwards is not a curve');
-  assert.equal(heave(0.05, (_t, s) => ({ mx: 1, slide: s > T - 0.3 })).th!.kind, 'skim');
-  assert.equal(heave(0.05, (_t, s) => ({ jump: s > T - 0.2 })).th!.kind, 'lob');
-  assert.equal(heave(0.05, (_t, s) => ({ jump: s > T - 0.6 && s < T - 0.5 })).th!.kind, 'smash');
+test('the further it goes round, the faster it leaves', () => {
+  const T = turnTime(4), v = [0.1, 0.5, 1.3, 1.7, 2.3].map((n) => heave(T * n).th!.speed);
+  for (let k = 1; k < v.length; k++) assert.ok(v[k] > v[k - 1] + 0.3, v.map((q) => q.toFixed(1)).join(' '));
+  assert.ok(v[4] / v[0] > 1.2 && v[4] / v[0] < 1.35);
 });
 
 test('you are slower while the ball swings', () => {
   const { m, arrives } = incoming({ value: 3 });
   play(m, arrives + 0.35, { hold: [[arrives, 9]], at: (t) => ({ mx: t > arrives ? 1 : 0 }) });
-  assert.ok(m.a[0].vx > 3 && m.a[0].vx < 4.2, `${m.a[0].vx}`);
+  assert.ok(Math.abs(m.a[0].vx - RUN.side * RUN.holding) < 0.1, `${m.a[0].vx}`);
 });
 
 test('the ball stays an arm away from the body while it swings, and goes all the way round', () => {

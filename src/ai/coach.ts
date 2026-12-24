@@ -24,7 +24,7 @@ export class Coach extends Rival {
   rest = false;
   private from = -1;
 
-  constructor(side: Side, seed = 1) { super(side, { ...STYLES.oda, see: 0.1, hand: 0.008, turns: [1, 0, 0], letGo: 0.004, slip: 0, wit: 0, powers: undefined }, seed); }
+  constructor(side: Side, seed = 1) { super(side, { ...STYLES.oda, see: 0.1, hand: 0.008, fumble: 0, legs: 1, dive: 1, turns: [1, 0, 0], letGo: 0.004, slip: 0, wit: 0, powers: undefined }, seed); }
 
   override input(m: Match): Input {
     const s = this.side, a = m.a[s], { gives, takes = true } = this.drill;
@@ -50,6 +50,6 @@ export class Coach extends Rival {
   protected override choose(m: Match, b: Ball): Throw {
     const g = this.drill.gives, you = m.a[other(this.side)], me = m.a[this.side], f = ahead(this.side), kind = g?.kind ?? 'drive', deep = -you.z * -f;
     const ax = clamp(you.x + (g?.beside ?? 0) + (this.rng.next() * 2 - 1) * (g?.spread ?? 0), -COURT.wide + 0.5, COURT.wide - 0.5), az = f * (kind === 'lob' ? clamp(deep + 0.9, 4, 9) : kind === 'smash' ? clamp(deep - 1.7, 1.8, 8) : clamp(deep, 3, 9));
-    void b; return { kind, turn: g?.turn ?? 1, ax, az, go: 0.2, run: me.x > 0 ? -1 : 1 };
+    void b; return { kind, turn: g?.turn ?? 1, ax, az, go: 0, run: me.x > 0 ? -1 : 1 };
   }
 }
