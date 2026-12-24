@@ -1,4 +1,5 @@
-"""Everything that belongs to the node Body: head, neck-warmer, jacket, belt, toggles, trousers, socks, boots.
+"""Everything that belongs to the node Body: neck, jacket, belt, toggles, trousers, socks, boots. Also the plain head and
+the neck-warmer, which the heads take from here.
 
     python athlete_body.py             all pieces
     python athlete_body.py boots head  only these
@@ -55,6 +56,40 @@ def wristed(X, W):
         w = one("LowerArm" + sd, len(X)) * (1 - s)[:, None] + one("Hand" + sd, len(X)) * s[:, None]
         W = W * (1 - k)[:, None] + w * k[:, None]
     return W
+
+
+def tucked(X):
+    """The last hand's breadth of a sleeve is gathered, so that the cuff of the mitt lies over it in every pose."""
+    X = X.copy()
+    lim = pchip([-0.160, -0.138, -0.122, -0.110, -0.095, -0.070, 0.020], [0.1000, 0.0860, 0.0715, 0.0620, 0.0560, 0.0520, 0.0480])
+    for sd in "LR":
+        M, W0 = K.hand_axes(sd)
+        h = (X - W0) @ M
+        r = np.maximum(np.hypot(h[:, 0], h[:, 2]), 1e-6)
+        m = (h[:, 1] > -0.160) & (h[:, 1] < 0.060) & (r < 0.13)
+        f = smin(r, lim(np.clip(h[:, 1], -0.160, 0.020)), 0.006) / r
+        X[m] = (W0 + (h * np.stack([f, 1 + 0 * f, f], 1)) @ M.T)[m]
+    return X
+
+
+def pulled(L, F, W):
+    """Where raised arms stretch the cloth so far that no seam and no stitch may be drawn on it: 0 to 1 for every point."""
+    import athlete_pose as AP
+    i, w = four(W)
+    s = np.zeros(len(F))
+    for _, S, _ in AP.tests(["up", "reach", "star"]):
+        A = (S[i.astype(int)] * (w / 255.0)[..., None, None]).sum(1)
+        X = np.einsum("nij,nj->ni", A[:, :, :3], L) + A[:, :, 3]
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            s = np.maximum(s, np.linalg.norm(X[F[:, a]] - X[F[:, b]], axis=1) / np.maximum(np.linalg.norm(L[F[:, a]] - L[F[:, b]], axis=1), 1e-6))
+    v = np.zeros(len(L))
+    for k in range(3):
+        np.maximum.at(v, F[:, k], sstep(1.85, 2.60, s) * (np.linalg.norm(np.abs(L[F].mean(1)) * V(1, 0, 1) - CL.PIT * V(1, 0, 1), axis=1) < 0.15))
+    A = link(F, len(L))
+    v = np.maximum(v, 0.9 * (A @ v))
+    for _ in range(2):
+        v = 0.5 * v + 0.5 * (A @ v)
+    return np.clip(1.25 * v, 0, 1)
 
 
 def eased(L, F, X, W):
@@ -120,6 +155,8 @@ def lip(name, brush, L, F, pick, th, deep, inward=None, back=0.0, close=0.0):
 
 def jacket():
     q = CL.load("jacket")
+    q["P"] = tucked(q["P"])
+    q["N"] = smooth_normals(q["P"], q["T"])
     R = q["rest"]
     m = CL.jacket_marks(R)
     w = 1 + 2.5 * bump(m["d"], 0.285, 0.10) * m["arm"] + 1.8 * (np.abs(R[:, 0]) > 0.15) * bump(R[:, 2], 1.36, 0.14) + 1.5 * q["pit"]
@@ -142,7 +179,8 @@ def jacket():
     p = lower("jacket", "jacket", q, 9500, label, first, w)
     L, F, R0 = p.info["thin"]
     W = wristed(L, eased(L, F, R0, weigh(R0)))
-    p.W = W[cKDTree(L).query(p.P)[1]]
+    near = cKDTree(L).query(p.P)[1]
+    p.W, p.attr["pull"] = W[near], pulled(L, F, W)[near]
     p.info["sleeve"] = CL.jacket_marks(p.high["rest"])["arm"]
     L, F, _ = p.info["thin"]
     r = lip("jacket_hem", "lining", L, F, lambda X: X[:, 2].mean() < 0.92, 0.007, 0.060, lambda X: V(1, 1, 0) * -X, 0.004, 0.060)
@@ -457,6 +495,22 @@ def head():
     return [p]
 
 
+def neck():
+    """The plain neck Body ends in: skin, and below it the edge of a wool shirt that closes the jacket."""
+    z = np.array([1.424, 1.440, 1.452, 1.463, 1.472, 1.479, 1.492, 1.512, 1.536])
+    a = np.array([0.136, 0.123, 0.107, 0.089, 0.0755, 0.0690, 0.0600, 0.0585, 0.0580])
+    b = np.array([0.107, 0.103, 0.097, 0.085, 0.0750, 0.0690, 0.0600, 0.0585, 0.0580])
+    y = np.array([0.000, 0.001, 0.003, 0.006, 0.0090, 0.0100, 0.0110, 0.0130, 0.0145])
+    th = np.linspace(0, TAU, 21)
+    X = np.stack([np.sin(th)[:, None] * a, y - np.cos(th)[:, None] * b, np.repeat(z[None], 21, 0)], -1)
+    p = sheet("neck", "neck", X, np.stack([0 * X[..., 0], np.repeat(y[None], 21, 0), X[..., 2] - 0.02], -1), None)
+    p.attr["rest"] = p.P.copy()
+    t = sstep(1.500, 1.560, p.P[:, 2] - 0.25 * p.P[:, 1])[:, None]
+    p.W = weigh(p.P, ["Neck", "Head", "Chest"]) * (1 - t) + one("Head", len(p.P)) * t
+    p.density = 0.55
+    return [p]
+
+
 _wz = [1.420, 1.450, 1.480, 1.510, 1.540, 1.575, 1.620, 1.660]
 WARM = (pchip(_wz, [0.108, 0.093, 0.0845, 0.0840, 0.0890, 0.0950, 0.0985, 0.099]), pchip(_wz, [0.104, 0.098, 0.102, 0.116, 0.1265, 0.1300, 0.127, 0.122]), pchip(_wz, [0.100, 0.090, 0.0845, 0.0860, 0.0950, 0.110, 0.124, 0.130]))
 
@@ -504,8 +558,8 @@ def warmer():
     return out
 
 
-ALL = dict(jacket=jacket, trousers=trousers, boots=boots, belt=belt, toggles=toggles, head=head, warmer=warmer)
-CLAY = dict(jacket="b9ab93", lining="8f8578", trousers="4b4f5a", boot="6a4a30", lace="cdbf9f", sock="e6dcc8", belt="5a3b24", iron="777c85", wood="a97b4f", tab="6a4a30", skin="d9a07f", warmer="e6dcc8", warmer_in="cfc3ab")
+ALL = dict(jacket=jacket, trousers=trousers, boots=boots, belt=belt, toggles=toggles, neck=neck, head=head, warmer=warmer)
+CLAY = dict(neck="d9a07f", jacket="b9ab93", lining="8f8578", trousers="4b4f5a", boot="6a4a30", lace="cdbf9f", sock="e6dcc8", belt="5a3b24", iron="777c85", wood="a97b4f", tab="6a4a30", skin="d9a07f", warmer="e6dcc8", warmer_in="cfc3ab")
 
 
 def picture(parts, name, views, **k):

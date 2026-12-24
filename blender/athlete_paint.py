@@ -215,7 +215,11 @@ def p_jacket(q):
     c = lay(c, rgb("4f3d28"), 0.44 * sstep(0.0, 0.004, elbow) * sstep(0.010, 0.002, elbow))                               # shade round the patch
     c = base_wear(q, c, rgb("d9caab"), rgb("6a5840"), 0.75)
     pit = np.exp(-(np.linalg.norm((np.stack([np.abs(R[:, 0]), R[:, 1], R[:, 2]], 1) - CL.PIT) * V(1, 0.75, 1), axis=1) / 0.052)**2)
-    c, h = lay(c, ramp(0.42 + 0.20 * n1, ["8d7a59", "ab9874"]), np.minimum(1.15 * pit, 0.92)), h * (1 - np.minimum(1.2 * pit, 1))                        # raised arms stretch this place: nothing there may smear
+    pull = np.maximum(np.minimum(1.2 * pit, 1), q.at["pull"] if "pull" in q.at else 0)                                  # raised arms stretch this place: nothing there may smear
+    c, h = lay(c, ramp(0.46 + 0.24 * n1 + 0.08 * n2, ["a3906f", "b7a484", "c8b797"]), 0.96 * pull), h * (1 - pull)
+    q.HN = unit(q.HN * (1 - pull)[:, None] + q.N * pull[:, None])
+    if q.ao_ is not None:
+        q.ao_ = q.ao_ + (0.80 - q.ao_) * 0.8 * pull
     c = lay(c, rgb("6b5a42"), 0.30 * sstep(0.90, 0.868, R[:, 2]) * ~arm + 0.22 * bump(belt, 0.028, 0.02))               # wear at the hem and the belt
     return c, h, rough, 0
 
@@ -362,6 +366,17 @@ def p_skin(q):
     fl = cells((np.stack([X[:, 0], z], 1) / 0.0062).astype(np.float64), 1.0, 5)                                        # a few freckles
     c = lay(c, rgb("a86a4a"), 0.40 * sstep(0.24, 0.12, fl[:, 0]) * (fl[:, 4] > 0.62) * np.exp(-(((x - 0.035) / 0.032)**2 + ((z - 1.608) / 0.015)**2)) * (y < -0.06))
     return c, 0.00010 * n2, 0.52 + 0.06 * n1 - 0.10 * red, 0
+
+
+def p_neck(q):
+    x, y, z = q.R.T
+    n = q.noise(30, 3, 85)
+    c = ramp(0.40 + 0.20 * n, ["b97f61", "cd9474", "dba283"])
+    a = np.arctan2(x, -y)
+    rib = 0.5 + 0.5 * np.cos(46 * a)
+    w = sstep(1.4800, 1.4780, z)
+    c = lay(c, lay(ramp(0.5 + 0.3 * n, ["bfb196", "d6cab0"]), rgb("8c7e64"), 0.5 * sstep(0.45, 0.05, rib)), w)
+    return c, 0.0007 * rib * w, 0.60 + 0.34 * w, 0
 
 
 def _wool_dark(q, u, v, top):
@@ -588,14 +603,15 @@ def p_band(q):
 
 
 PAINT = dict(jacket=p_jacket, lining=p_lining, trousers=p_trousers, boot=p_boot, lace=p_lace, sock=p_sock, belt=p_belt, iron=metal(["5a5f68", "878d96", "a9afb7"], 55, 0.42), wood=p_wood, tab=p_tab,
-             skin=p_skin, warmer=p_warmer, warmer_in=p_warmer_in, cap=p_cap, cup=p_cup, strap=p_strap, steel=metal(["6c727b", "9aa1aa", "c0c6cd"], 57, 0.34), brass=metal(["7a5a2c", "ad8443", "cda35c"], 59, 0.36),
+             neck=p_neck, skin=p_skin, warmer=p_warmer, warmer_in=p_warmer_in, cap=p_cap, cup=p_cup, strap=p_strap, steel=metal(["6c727b", "9aa1aa", "c0c6cd"], 57, 0.34), brass=metal(["7a5a2c", "ad8443", "cda35c"], 59, 0.36),
              glass=p_glass, felt=p_felt, flap=p_flap, fur=p_fur, beard=p_beard, mitt=p_mitt, cuff=p_cuff, scarf=p_scarf, scarf_tail=p_scarf_tail, fringe=p_fringe, brim=p_brim, band=p_band)
 
 
 # ---------------------------------------------------------------- shade
 
 # who can throw soft shade on whom: things that move against each other must not leave marks
-SEES = dict(body=("body", "scarf"), mitts=("mitts",), scarf=("body", "scarf"), tail=("tail",), you=("you", "body"), bruno=("bruno", "body"))
+SEES = dict(body=("body", "scarf", "face"), face=("body", "scarf", "face"), mitts=("mitts",), scarf=("body", "scarf", "face"), tail=("tail",), you=("you", "face", "body"), bruno=("bruno", "face", "body"),
+            oda=("oda", "body"), shawl=("shawl", "body"), pim=("pim", "body"), sanna=("sanna", "body"), magnus=("magnus", "body"))
 
 
 # brush: least openness, rounds of smoothing. Where a scarf lies on itself it must not get black spots
@@ -720,7 +736,7 @@ def atlas(parts, size, pad, log=print, soft=0.62):
         ao = np.clip(ao / 0.93, 0, 1)
         if p.mat != "glass":
             k = 1 - soft * (1 - ao**1.15)                 # soft shade in the folds, a little warm where it is deep
-            c = np.clip(c, 0, 1) * (k[:, None] ** np.array([0.94, 1.0, 1.04] if p.mat == "cloth" else [1.0, 1.0, 1.0], f4))
+            c = np.clip(c, 0, 1) * (k[:, None] ** np.array([1.0, 1.0, 1.0] if p.mat == "dye" else [0.94, 1.0, 1.04], f4))
         col.reshape(-1, 3)[ij] = np.clip(c, 0, 1)
         orm.reshape(-1, 3)[ij] = np.stack([0.25 + 0.75 * ao, np.clip(np.broadcast_to(r, (q.n,)), 0.05, 1), np.broadcast_to(np.asarray(m, f4), (q.n,))], 1)
         Hm.ravel()[ij], Pp.ravel()[ij] = h, q.ppm
@@ -749,5 +765,5 @@ def atlas(parts, size, pad, log=print, soft=0.62):
 def jpeg(im, q):
     from PIL import Image
     b = io.BytesIO()
-    Image.fromarray(im).save(b, "JPEG", quality=q, subsampling=0 if q >= 88 else 2, optimize=True)
+    Image.fromarray(im).save(b, "JPEG", quality=q, subsampling=0 if q >= 85 else 2, optimize=True, progressive=True)
     return b.getvalue()

@@ -2,9 +2,82 @@
 
     python athlete_heads.py [Head_You] [Head_Bruno]
 """
+from numba import njit
 from athlete_body import *
 
 CAP_C, CAP_R = V(0, 0.018, 1.678), V(0.1085, 0.1320, 0.1300)     # a cap that sits on the skull
+
+
+@njit(cache=True)
+def _pairs(U, T, n):
+    """Pairs of triangles of one drawing that cover the same texel. U in texels."""
+    one_, out = -np.ones((n, n), np.int32), []
+    for t in range(len(T)):
+        a, b, d = T[t]
+        x0, y0, x1, y1, x2, y2 = U[a, 0], U[a, 1], U[b, 0], U[b, 1], U[d, 0], U[d, 1]
+        det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(det) < 1e-9:
+            continue
+        for j in range(max(0, int(min(y0, y1, y2)) - 1), min(n, int(max(y0, y1, y2)) + 2)):
+            for i in range(max(0, int(min(x0, x1, x2)) - 1), min(n, int(max(x0, x1, x2)) + 2)):
+                px, py = i + 0.5, j + 0.5
+                l1 = ((px - x0) * (y2 - y0) - (x2 - x0) * (py - y0)) / det
+                l2 = ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)) / det
+                if l1 > 1e-4 and l2 > 1e-4 and 1 - l1 - l2 > 1e-4:
+                    if one_[j, i] < 0:
+                        one_[j, i] = t
+                    else:
+                        out.append((one_[j, i], t))
+    r = np.zeros((len(out), 2), np.int64)
+    for k in range(len(out)):
+        r[k, 0], r[k, 1] = out[k]
+    return r
+
+
+def untwist(p, rounds=4, ppm=800.0):
+    """Where a drawing folds over itself, the part that looks away more becomes a drawing of its own."""
+    _, i0, inv = np.unique(p.P, axis=0, return_index=True, return_inverse=True)
+    L, N, T = p.P[i0], p.N[i0], inv.ravel()[p.T]
+    n = np.cross(L[T[:, 1]] - L[T[:, 0]], L[T[:, 2]] - L[T[:, 0]])
+    fn = unit(n)
+    Tn, uv, isl, src = p.T, p.uv, p.isl, None
+    lab = isl[Tn[:, 0]].astype(int)
+    for _ in range(rounds):
+        mark, fl = np.zeros(len(T), bool), isl[Tn[:, 0]]
+        for c in np.unique(fl):
+            f = np.flatnonzero(fl == c)
+            if len(f) < 3:
+                continue
+            u = (uv - uv[Tn[f]].reshape(-1, 2).min(0)) * ppm + 2
+            q = _pairs(u.astype(np.float64), Tn[f].astype(np.int64), int(u[Tn[f]].max()) + 4)
+            if len(q) < 4:
+                continue
+            d = fn[f] @ unit(n[f].sum(0))
+            mark[f[np.bincount(np.where(d[q[:, 0]] < d[q[:, 1]], q[:, 0], q[:, 1]), minlength=len(f)) > 1]] = True
+        if not mark.any():
+            break
+        for _ in range(2):                                # no single holes in what is taken out
+            e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
+            fi = np.tile(np.arange(len(T)), 3)
+            k = np.lexsort((e[:, 1], e[:, 0]))
+            e, fi = e[k], fi[k]
+            m = np.flatnonzero((e[1:] == e[:-1]).all(1))
+            a, b = fi[m], fi[m + 1]
+            s = lab[a] == lab[b]
+            mark |= np.bincount(np.r_[a[s], b[s]], np.r_[mark[b[s]], mark[a[s]]].astype(float), len(T)) >= 2
+        lab = np.where(mark, lab + lab.max() + 1, lab)
+        Tn, uv, isl, src = charts(L, T, lab, relax=True)
+        lab = isl[Tn[:, 0]].astype(int)
+    if src is not None:
+        p.P, p.N, p.T, p.uv, p.isl = L[src], N[src], Tn, uv, isl
+    return p
+
+
+_carve = carve
+
+
+def carve(*a, **k):
+    return untwist(_carve(*a, **k))
 
 
 def head_ring(ph, z, off=0.0, C=CAP_C, R=CAP_R):
@@ -24,7 +97,30 @@ def on_head(parts, node, group):
     return parts
 
 
-def ring_band(name, brush, section, zc, nu, fine, C=CAP_C, R=CAP_R, bumps=None, wave=None, press=None):
+def ears_apart(bare, also=None, off=0.0034):
+    """Extra cuts for carve: the ears get drawings of their own, so that they never lie over the head behind them. bare: the head without ears."""
+    def f(c, l):
+        l = l if also is None else also(c, l)
+        m = (np.abs(c[:, 0]) > 0.070) & (c[:, 1] > -0.030) & (c[:, 1] < 0.075) & (c[:, 2] > 1.565) & (c[:, 2] < 1.690) & (bare.sample(c) > off)
+        return np.where(m, 40 + l, l)
+    return f
+
+
+def face(tag, node, warm=True):
+    """Skin and neck-warmer as most people wear them. The first head owns the drawing of them, all others share it."""
+    out = []
+    for n in ["head"] + (["warmer"] if warm else []):
+        for p in fetch(n):
+            q = p.copy(f"{p.name}_{tag}")
+            if tag != "you":
+                q.share, q.high = f"{p.name}_you", None
+            q.node, q.group = node, "face"
+            q.info["hide"] = p.brush == "skin"            # what is worn over the skin for good may be left out
+            out.append(q)
+    return out
+
+
+def ring_band(name, brush, section, zc, nu, fine, C=CAP_C, R=CAP_R, bumps=None, wave=None, press=None, follow=0.35):
     """A band round the head. section: closed list of (outwards, up); zc(ph): height of its middle.
     bumps(ph, s) adds relief to the dense mesh only, wave(ph) lifts and lowers it a little."""
     sec = Curve(np.array([(a, b, 0) for a, b in section]), closed=True)
@@ -40,7 +136,7 @@ def ring_band(name, brush, section, zc, nu, fine, C=CAP_C, R=CAP_R, bumps=None, 
         r, z = q[None, :, 0] + n[None, :, 0] * b, q[None, :, 1] + n[None, :, 1] * b
         if press is not None:                             # pinched where a strap runs over it
             r = r - press(H, zc(H) + z + (wave(H) if wave else 0)) * np.maximum(n[None, :, 0], 0) * sstep(0, 0.01, r)
-        base = head_ring(H, zc(H) + 0.35 * z, 0.0, C, R)
+        base = head_ring(H, zc(H) + follow * z, 0.0, C, R)            # follow: how closely it leans with the skull
         o = np.stack([np.sin(H), -np.cos(H), 0 * H], -1)
         X = base + o * r[..., None]
         X[..., 2] = zc(H) + z + (wave(H) if wave else 0)
@@ -103,7 +199,7 @@ def disc(P, c, n, r):
     return np.maximum(np.sqrt(np.maximum(d[0]**2 + d[1]**2 + d[2]**2 - t * t, 0)) - r, -t)
 
 
-def goggles(tag, c, n, R, rim, cup, depth, brass, wing=None, dome=0.0055, bridge=0.0075):
+def goggles(tag, c, n, R, rim, cup, depth, brass, wing=None, dome=0.0055, bridge=0.0075, fine=1.0):
     """Leather cups with metal rims and dark glass. c: middle of the left rim, n: where it looks, R: its radius."""
     n = unit(n)
     k = V(-1, 1, 1)
@@ -130,10 +226,10 @@ def goggles(tag, c, n, R, rim, cup, depth, brass, wing=None, dome=0.0055, bridge
     for nm, s in (("L", V(1, 1, 1)), ("R", k)):
         a = np.linspace(0, TAU, 25)[:-1]
         cu = Curve((c + n * 0.0012 + np.cos(a)[:, None] * x * R + np.sin(a)[:, None] * y * R) * s, closed=True)
-        t = np.linspace(0, 1, 21)
-        out.append(tube(f"rim{tag}{nm}", "brass" if brass else "steel", cu, t, np.full(21, rim), 6, n * s, 1.0))
+        t = np.linspace(0, 1, int(20 * fine) + 1)
+        out.append(tube(f"rim{tag}{nm}", "brass" if brass else "steel", cu, t, np.full(len(t), rim), 6, n * s, 1.0))
         r = np.array([0.0, 0.34, 0.66, 0.90, 1.0]) * (R - rim * 0.35)
-        a = np.linspace(0, TAU, 19)
+        a = np.linspace(0, TAU, int(18 * fine) + 1)
         P = c + n * (0.0005 + dome * (1 - (r / R)**2))[:, None, None] + np.cos(a)[None, :, None] * x * r[:, None, None] + np.sin(a)[None, :, None] * y * r[:, None, None]
         P = P * s
         g = sheet(f"lens{tag}{nm}", "glass", P, P - n * s * 0.02, np.stack([np.cos(a)[None] * r[:, None], np.sin(a)[None] * r[:, None]], -1), lx=np.cos(a)[None] * r[:, None] / R, ly=np.sin(a)[None] * r[:, None] / R)
@@ -191,7 +287,7 @@ def head_you():
     path = [(-0.055, -0.013), (0.055, -0.013), (0.062, -0.008), (0.062, 0.008), (0.055, 0.013), (-0.055, 0.013), (-0.062, 0.008), (-0.062, -0.008)]
     cu = Curve(np.array([f(x + 0.10, z * 1.12, 0.0052) for x, z in path]), closed=True)
     b.append(tube("strapYou_buckle", "steel", cu, np.linspace(0, 1, 17), np.full(17, 0.0022), 5, V(0, 1, 0)))
-    return on_head([dome, brim] + g + [st] + st.info.pop("inner") + b, "Head_You", "you")
+    return on_head([dome, brim] + g + [st] + st.info.pop("inner") + b, "Head_You", "you") + face("you", "Head_You")
 
 
 # ---------------------------------------------------------------- Bruno
@@ -317,7 +413,7 @@ def head_bruno():
     H = fetch("head")
     zs = lambda ph: 1.6430 + 0.020 * sstep(0.75, 1.5, np.minimum(ph, TAU - ph))
     st = strap("strapBruno", "strap", zs, math.radians(49), 0.0170, H, nu=30)
-    return on_head(out + [mo] + g + [st] + st.info.pop("inner"), "Head_Bruno", "bruno")
+    return on_head(out + [mo] + g + [st] + st.info.pop("inner"), "Head_Bruno", "bruno") + face("bruno", "Head_Bruno")
 
 
 def mirror_head(p, name):

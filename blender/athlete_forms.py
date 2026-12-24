@@ -15,6 +15,12 @@ FORMS = dict(
                back=[.034, .037, .041, .041, .038, .036, .040, .043, .044, .042, .038, .031, .021, .014, .011, .009, .005, .001, 0],
                sag=[-.026, -.028, -.031, -.036, -.042, -.044, -.040, -.028, -.013, -.004, 0, 0, 0, 0, 0, 0, 0, 0, 0], hem=-.006,
                arm=[.020, .026, .027, .021, .017, .016, .010, .002, 0, 0], leg=[0, 0, .003, .010, .015, .017, .023, .032, .037, .036, .034, .034], inner=.16),
+    # a thin boy in a jacket he has yet to grow into: narrow chest, thin arms and legs, the hem hangs low and wide
+    slight=dict(front=[-.004, -.006, -.011, -.018, -.025, -.028, -.029, -.031, -.035, -.037, -.037, -.032, -.023, -.013, -.007, -.003, 0, 0, 0],
+                side=[-.005, -.008, -.015, -.024, -.034, -.038, -.039, -.041, -.045, -.047, -.045, -.036, -.022, -.012, -.007, -.003, 0, 0, 0],
+                back=[-.003, -.005, -.010, -.017, -.024, -.027, -.029, -.031, -.034, -.036, -.036, -.031, -.021, -.011, -.006, -.003, 0, 0, 0],
+                sag=[0.0] * 19, hem=-.020,
+                arm=[-.014, -.020, -.022, -.019, -.016, -.014, -.009, -.002, 0, 0], leg=[0, 0, -.003, -.010, -.015, -.017, -.021, -.027, -.029, -.025, -.020, -.018], inner=1.0),
 )
 
 
@@ -83,8 +89,11 @@ def stiff(P, D):
 HARD = [("buckle", "buckle_pin")] + [(f"toggle{i}",) for i in range(4)] + [(f"tab{i}{c}",) for i in range(4) for c in "ab"]
 
 
-def shape(parts, names=("stout",)):
-    """Gives Body and Scarf the shape keys."""
+WORN = dict(Head_Bruno="stout", Head_Pim="slight")
+
+
+def shape(parts, names=tuple(FORMS)):
+    """Gives Body, Scarf and the extras the shape keys."""
     J = [p for p in parts if p.name == "jacket"][0]
     for name in names:
         f = FORMS[name]
@@ -101,14 +110,25 @@ def shape(parts, names=("stout",)):
         tree = cKDTree(J.P)
         DJ = push(J.P, J.W, f)
         for p in parts:
-            if p.node not in ("Body", "Scarf") or p.name == "head":
+            if p.node in WORN:                            # a neck-warmer only one kind of body wears is made for that body
+                if WORN[p.node] == name and p.brush.startswith("warmer"):
+                    P0, N0 = p.info.setdefault("plain", (p.P.copy(), p.normals().copy()))
+                    D = push(P0, p.W, f)
+                    p.P, p.N = P0 + D, unit(N0 + smooth_normals(P0 + D, p.T) - smooth_normals(P0, p.T))
                 continue
-            if p.node == "Scarf":                         # lies on the jacket and goes where the jacket goes
+            if p.node not in ("Body", "Scarf") and not (p.node.startswith("Extra") and name == "stout"):
+                continue
+            if p.node != "Body":                          # lies on the jacket and goes where the jacket goes
                 d, i = tree.query(p.P, 70)
                 g = np.exp(-((d - d[:, :1]) / 0.045)**2)
                 D = (DJ[i] * g[..., None]).sum(1) / g.sum(1)[:, None]
+                if p.node != "Scarf":                     # the neck stays as thick as it is
+                    r = np.hypot(p.P[:, 0], p.P[:, 1])
+                    D = D * mix(1.0, sstep(0.100, 0.205, r), sstep(1.40, 1.44, p.P[:, 2]))[:, None]
             else:
                 D = still[p.name] if p.name in still else push(p.P, p.W, f)
+                if p.name == "neck":
+                    D = D * sstep(1.500, 1.455, p.P[:, 2])[:, None]
             if np.abs(D).max() < 1e-5:
                 D = np.zeros_like(D)
             n0, n1 = smooth_normals(p.P, p.T), smooth_normals(p.P + D, p.T)

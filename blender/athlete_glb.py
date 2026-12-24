@@ -12,6 +12,7 @@ import pose as POSE
 OUT = os.path.join(HERE, "..", "public", "models", "athlete.glb")
 NODES = ["Body", "Mitts", "Scarf"]                        # then the heads, in the order they come
 SHAPES = ["stout", "slight"]
+PEOPLE = ["You", "Bruno", "Sanna", "Pim", "Magnus", "Oda"]
 G = np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]])        # Blender axes -> file axes
 
 
@@ -43,20 +44,21 @@ def merged(parts, shape):
     return [np.concatenate(a) for a in (P, N, U, T, W, D, DN)]
 
 
-def write(built, path=OUT, quality=(88, 90, 84)):
+def write(built, path=OUT, quality=(88, 86, 82)):
     parts, tex = built["parts"], built["tex"]
     g = Glb("Frost Heave athlete scripts")
     j = g.j
     j["samplers"].append(dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071))
     ix = {}
-    for k in ("cloth", "dye"):
+    kinds = ("cloth", "cloth2", "dye", "glass")          # cloth: body, cloth2: what belongs to one person
+    for k in kinds[:3]:
         for im, what, q in zip(tex[k], ("colour", "normal", "orm"), quality):
             ix[k, what] = g.image(PT.jpeg(im, q), f"{k}_{what}")
-    for k in ("cloth", "dye"):
-        j["materials"].append(dict(name=k, pbrMetallicRoughness=dict(baseColorTexture=dict(index=ix[k, "colour"]), metallicRoughnessTexture=dict(index=ix[k, "orm"]), metallicFactor=1.0 if k == "cloth" else 0.0, roughnessFactor=1.0),
+    for k in kinds[:3]:
+        j["materials"].append(dict(name=k, pbrMetallicRoughness=dict(baseColorTexture=dict(index=ix[k, "colour"]), metallicRoughnessTexture=dict(index=ix[k, "orm"]), metallicFactor=0.0 if k == "dye" else 1.0, roughnessFactor=1.0),
                                    normalTexture=dict(index=ix[k, "normal"]), occlusionTexture=dict(index=ix[k, "orm"], strength=0.8)))
-    j["materials"].append(dict(name="glass", pbrMetallicRoughness=dict(baseColorTexture=dict(index=ix["cloth", "colour"]), metallicFactor=0.0, roughnessFactor=0.08)))
-    mat = dict(cloth=0, dye=1, glass=2)
+    j["materials"].append(dict(name="glass", pbrMetallicRoughness=dict(baseColorTexture=dict(index=ix["cloth2", "colour"]), metallicFactor=0.0, roughnessFactor=0.08)))
+    mat = {k: i for i, k in enumerate(kinds)}
     # bones
     R, X = rest_local()
     for n in ORDER:
@@ -76,7 +78,7 @@ def write(built, path=OUT, quality=(88, 90, 84)):
         mine = [p for p in parts if p.node == node]
         shapes = [s for s in SHAPES if any(s in p.morph for p in mine)]
         prims = []
-        for m in ("cloth", "dye", "glass"):
+        for m in kinds:
             ps = [p for p in mine if p.mat == m]
             if not ps:
                 continue
@@ -99,6 +101,12 @@ def write(built, path=OUT, quality=(88, 90, 84)):
         j["meshes"].append(d)
         j["nodes"].append(dict(name=node, mesh=len(j["meshes"]) - 1, skin=0))
         tops.append(len(j["nodes"]) - 1)
+    at = {m["name"]: i for i, m in enumerate(j["meshes"])}
+    for w in PEOPLE:                                      # nobody walks about without a head: until the own one is made, the cap of the first person sits there
+        if f"Head_{w}" not in at:
+            j["nodes"].append(dict(name=f"Head_{w}", mesh=at["Head_You"], skin=0))
+            tops.append(len(j["nodes"]) - 1)
+            print(f"  Head_{w} is a stand-in")
     j["scenes"].append(dict(name="Athlete", nodes=tops))
     size = g.save(path)
     print(f"written {os.path.relpath(path, HERE)}: {size / 1e6:.2f} MB")
@@ -167,19 +175,54 @@ def check(path=OUT):
     base = sum(tris.get(k, 0) for k in NODES)
     for k, t in tris.items():
         if k not in NODES and not k.startswith("Extra"):
+            t += tris.get(k.replace("Head", "Extra"), 0)
             print(f"  dressed as {k}: {base + t} triangles")
             if base + t > 45000:
                 bad.append(f"{k} has too many triangles")
     size = os.path.getsize(path)
-    if size > 8e6:
+    if size > 9e6:
         bad.append("file too large")
     print(f"  {size / 1e6:.2f} MB, {len(jn)} bones, nodes {[n for n in names if n not in BONES]}")
     print("OK" if not bad else "WRONG: " + "; ".join(sorted(set(bad))))
     return bad
 
 
+def swap(new, old):
+    """Put the new file in the place of the old one in one step, so that a running game never reads half a file.
+    Windows refuses the plain way while somebody reads the old file; the second way lets that reader finish with what it has open."""
+    try:
+        return os.replace(new, old)
+    except PermissionError:
+        if os.name != "nt":
+            raise
+    import ctypes
+    from ctypes import wintypes as w
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = w.HANDLE
+    k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+    k.SetFileInformationByHandle.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    name = os.path.abspath(old)
+
+    class Info(ctypes.Structure):
+        _fields_ = [("flags", w.DWORD), ("root", w.HANDLE), ("length", w.DWORD), ("name", w.WCHAR * (len(name) + 1))]
+    h = k.CreateFileW(os.path.abspath(new), 0x00110000, 7, None, 3, 0, None)       # the right to rename, shared with everybody
+    if h == w.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        i = Info(3, None, len(name) * 2, name)                                     # replace, and do it even while the old one is open
+        if not k.SetFileInformationByHandle(h, 22, ctypes.byref(i), ctypes.sizeof(i)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        k.CloseHandle(h)
+
+
 if __name__ == "__main__":
-    if "check" not in sys.argv:
-        with open(os.path.join(WORK, "built.pkl"), "rb") as f:
-            write(pickle.load(f))
-    sys.exit(1 if check() else 0)
+    if "check" in sys.argv:
+        sys.exit(1 if check() else 0)
+    with open(os.path.join(WORK, "built.pkl"), "rb") as f:
+        write(pickle.load(f), OUT + ".tmp")
+    if check(OUT + ".tmp"):
+        sys.exit("not good, the old file stays")
+    swap(OUT + ".tmp", OUT)
+    print("in place")

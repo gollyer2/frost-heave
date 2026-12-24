@@ -11,8 +11,12 @@ import athlete_forms as FM
 import athlete_paint as PT
 from athlete_body import *
 
-BODY_PARTS = ["head", "warmer", "jacket", "belt", "toggles", "trousers", "boots"]
-HEADS = ["Head_You", "Head_Bruno"]
+for _n in ("athlete_oda", "athlete_pim", "athlete_sanna", "athlete_magnus"):     # everybody brings the painters for what only they wear
+    if os.path.exists(os.path.join(HERE, _n + ".py")):
+        PT.PAINT.update(__import__(_n).PAINT)
+
+BODY_PARTS = ["neck", "jacket", "belt", "toggles", "trousers", "boots"]
+HEADS = [n for n in ("Head_You", "Head_Bruno", "Head_Sanna", "Head_Pim", "Head_Magnus", "Head_Oda", "Extra_Oda") if os.path.exists(os.path.join(WORK, f"part_{n}.pkl"))]
 BUILT = os.path.join(WORK, "built.pkl")
 
 
@@ -23,6 +27,55 @@ def gather():
     names = [p.name for p in parts]
     assert len(set(names)) == len(names), "two pieces share a name"
     return parts
+
+
+def compact(p, m):
+    """Leave out triangles, and the points nobody needs any more."""
+    use, inv = np.unique(p.T[m], return_inverse=True)
+    n = len(p.P)
+    p.T = inv.reshape(-1, 3)
+    for a in ("P", "uv", "isl", "N", "W", "st"):
+        v = getattr(p, a, None)
+        if v is not None and len(v) == n:
+            setattr(p, a, v[use])
+    p.attr = {k: v[use] if len(v) == n else v for k, v in p.attr.items()}
+    p.morph = {k: v[use] for k, v in p.morph.items()}
+
+
+def unseen(parts):
+    """Skin that a cap or a collar covers for good is left out. Heads that share a drawing keep it whole until it is painted."""
+    seen = {}
+    for p in parts:
+        if not p.info.get("hide"):
+            continue
+        P, T, b = [], [], 0
+        for q in parts:
+            if q.node == p.node and q is not p:
+                P.append(q.P), T.append(q.T + b)
+                b += len(q.P)
+        ray = Rays(np.concatenate(P), np.concatenate(T))
+        X, N = p.P[p.T], p.normals()[p.T]
+        s = np.zeros(len(p.T), bool)
+        for w in ((1 / 3, 1 / 3, 1 / 3), (0.86, 0.07, 0.07), (0.07, 0.86, 0.07), (0.07, 0.07, 0.86)):
+            w = np.array(w)[None, :, None]
+            n = unit((N * w).sum(1))
+            s |= ray.open((X * w).sum(1) + n * 0.0006, n, rays=64, reach=1e5)[:, 0] > 0.009      # with this reach only rays that get away count
+        at = np.unique(np.round(p.P / 2e-5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+        k = np.zeros(at.max() + 1, bool)
+        k[at[p.T[s]]] = True                              # and one ring more
+        seen[p.name] = k[at[p.T]].any(1)
+    own = {}
+    for p in parts:
+        if p.name in seen:
+            own.setdefault(p.share or p.name, []).append(p)
+    after = []
+    for ps in own.values():
+        m = np.any([seen[p.name] for p in ps], 0)
+        for p in ps:
+            after.append((p, seen[p.name][m]))
+            print(f"{p.name}: {int(seen[p.name].sum())} of {len(m)} triangles can be seen")
+            compact(p, m)
+    return after
 
 
 def stitches(p):
@@ -52,11 +105,16 @@ def main(quick=False):
             stitches(p)
         if p.brush == "scarf_tail":
             p.info["len"] = float(p.attr["rest"][:, 0].max())
+    later = unseen(parts)
     PT.shade(parts, 24 if quick else 44)
-    cl = [p for p in parts if p.mat in ("cloth", "glass")]
-    dy = [p for p in parts if p.mat == "dye"]
+    for p in parts:                                       # body and heads have a picture each
+        if p.mat == "cloth" and p.node.startswith(("Head", "Extra")):
+            p.mat = "cloth2"
     k = 2 if quick else 1
-    tex = dict(cloth=PT.atlas(cl, 2048 // k, 10 // k), dye=PT.atlas(dy, 1024 // k, 8 // k))
+    pick = lambda *m: [p for p in parts if p.mat in m]
+    tex = dict(cloth=PT.atlas(pick("cloth"), 2048 // k, 10 // k), cloth2=PT.atlas(pick("cloth2", "glass"), 2048 // k, 10 // k), dye=PT.atlas(pick("dye"), 1024 // k, 8 // k))
+    for p, m in later:
+        compact(p, m)
     FM.shape(parts)
     for p in parts:
         p.high = None
