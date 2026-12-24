@@ -5,8 +5,8 @@ import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
-const WON = (...who) => Object.fromEntries(who.map((w) => [w, { score: [15, 9], rally: 14 }]));
-const SAVE = (o = {}) => ({ learned: ['first-2', 'sanna-2', 'pim-2', 'magnus-2', 'oda-2'], won: {}, lost: {}, power: null, heaviest: 0, row: 0, hers: null, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'high', pace: 1, shake: 1 }, ...o });
+const WON = (...who) => Object.fromEntries(who.map((w) => [w, { score: [15, 9], rally: 14, level: 1 }]));
+const SAVE = (o = {}) => ({ learned: ['first-2', 'bruno-2', 'sanna-2', 'pim-2', 'magnus-2', 'oda-2'], won: {}, lost: {}, power: null, heaviest: 0, row: 0, hers: null, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'high', pace: 1, shake: 1, level: 1 }, ...o });
 // A match that plays by itself: two computer players, the page as you see it.
 const DUEL = async ({ who, seed, wit = 0.4, hand }) => {
   const { Rival } = await import('/src/ai/rival.ts'), { STYLES } = await import('/src/ai/styles.ts'), { TOUR } = await import('/src/game/tour.ts'), app = fh.app; app.toCup(TOUR.find((s) => s.who === who)); await run(2); app.begin(); await run(0.6); if (app.where === 'lesson') app.skip(); await run(0.4); if (app.where !== 'match') app.go(); await run(1.5);
@@ -53,7 +53,7 @@ const base = join(process.env.LOCALAPPDATA, 'ms-playwright'), rev = readdirSync(
 const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win64', 'chrome.exe'), headless: true, args: ['--headless=new', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 for (const name of want) {
   const s = SHOTS[name], [w, h] = s.size ?? [1920, 1080], page = await bro.newPage({ viewport: { width: w, height: h } }); page.setDefaultTimeout(120000); page.on('pageerror', (e) => console.log('ERROR', String(e.stack ?? e).slice(0, 700)));
-  await page.addInitScript((save) => localStorage.setItem('frost-heave-1', JSON.stringify(save)), s.save); await page.goto('http://localhost:5190/?still&menu&quality=high');
+  await page.addInitScript((save) => localStorage.setItem('frost-heave-3', JSON.stringify(save)), s.save); await page.goto('http://localhost:5190/?still&menu&quality=high');
   await page.waitForFunction(() => /Click|could not/.test(document.querySelector('#load .said')?.textContent ?? ''), null, { timeout: 60000 }); await page.mouse.click(5, 5);
   await page.evaluate(() => { document.querySelector('#load')?.remove(); window.T = 1000; window.run = async (s) => { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) { window.T += 1000 / 60; fh.app.frame(window.T); if (i % 30 === 29) await new Promise((f) => setTimeout(f)); } };
     // Plays on until that is so, at most two minutes.
