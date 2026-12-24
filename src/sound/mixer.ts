@@ -29,6 +29,8 @@ export class Mixer {
   /** Where the listener is, and which way along x its right ear is. */
   ear = { x: 0, z: 8 };
   missing: string[] = [];
+  /** Slow motion: every sound of the game is this much slower and deeper. */
+  slow = 1;
   private takes = new Map<string, Take>(); private last = new Map<string, number>(); private prev = new Map<string, number>(); private live = 0;
   private master!: GainNode; private fx!: GainNode; private dull!: BiquadFilterNode; private wet!: GainNode; private music!: GainNode;
   private loops = new Map<string, Loop>(); private want = new Map<string, [number, number, number]>(); private marks: Record<string, { length: number; offset: number }> = {};
@@ -83,7 +85,7 @@ export class Mixer {
     if (o.x !== undefined && o.z !== undefined) { const dx = o.x - this.ear.x, dz = o.z - this.ear.z, d = Math.hypot(dx, dz, 1.5); v *= 1 / (1 + (d / 15) ** 1.5); pan = Math.max(-1, Math.min(1, dx / (d + 1.5))) * 0.75; dull = Math.min(dull, 20000 / (1 + (d / 26) ** 2)); }
     if (v < 0.01 || this.live > 48) return;
     const t = this.pick(name); if (!t) return; this.last.set(name, now);
-    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = t.b; s.playbackRate.value = (o.rate ?? 1) * (1 + (Math.random() * 2 - 1) * (o.spread ?? 0.04)); g.gain.value = v * t.gain; p.pan.value = pan;
+    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = t.b; s.playbackRate.value = (o.rate ?? 1) * this.slow * (1 + (Math.random() * 2 - 1) * (o.spread ?? 0.04)); g.gain.value = v * t.gain; p.pan.value = pan;
     s.connect(g); let out: AudioNode = g; if (dull < 15000) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(400, dull); g.connect(f); out = f; }
     out.connect(p); p.connect(this.fx); if (o.wet) { const w = c.createGain(); w.gain.value = o.wet; p.connect(w); w.connect(this.wet); }
     s.start(now + late, t.at); this.live++; s.onended = () => { this.live--; p.disconnect(); };
@@ -108,7 +110,7 @@ export class Mixer {
     const c = this.c!, now = c.currentTime, soft = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k * dt));
     for (const [n, [v, rate, pan]] of this.want) {
       let l = this.loops.get(n) ?? null; if (!l && v > 0.004) { l = this.begin(n, this.fx); if (l) this.loops.set(n, l); } if (!l) continue;
-      l.v = soft(l.v, v * (this.takes.get(n)?.gain ?? 1), n.startsWith('swing') || n.startsWith('fly') ? 26 : 5); l.g.gain.setTargetAtTime(l.v, now, 0.012); l.s.playbackRate.setTargetAtTime(rate, now, 0.02); l.p.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.015);
+      l.v = soft(l.v, v * (this.takes.get(n)?.gain ?? 1), n.startsWith('swing') || n.startsWith('fly') ? 26 : 5); l.g.gain.setTargetAtTime(l.v, now, 0.012); l.s.playbackRate.setTargetAtTime(rate * this.slow, now, 0.02); l.p.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.015);
     }
     for (const [n, l] of this.loops) if (!this.want.has(n)) { l.v = soft(l.v, 0, 8); l.g.gain.setTargetAtTime(l.v, now, 0.02); }
     this.want.clear();

@@ -58,15 +58,15 @@ export class MatchSound {
   /** A boot in the snow. */
   step(x: number, z: number, v: number) { this.x.play('step', { x, z, v: 0.3 + v * 0.035, gap: 0.04 }); }
 
-  /** ear: where the camera stands. big: this point can decide the match. */
-  frame(m: Match, dt: number, ear: { x: number; z: number }, big: boolean) {
+  /** ear: where the camera stands. big: this point can decide the match. pace: how fast the game runs, because a sound does not wait for it. */
+  frame(m: Match, dt: number, ear: { x: number; z: number }, big: boolean, pace = 1) {
     const x = this.x; x.ear = ear; this.t += dt;
     for (const s of [0, 1] as Side[]) {
       const a = m.a[s], k = s === 0 ? 1 : 0.35;
       if (a.push > 0) x.loop('skid_loop', 0.9 * k, 0.9 + a.push * 0.1);
       const w = a.swing, b = m.held(s);
       if (w && b && a.push <= 0) {
-        const T = turnOf(w, b.value), left = (1 - w.angle / (Math.PI * 2)) * T, name = `whoosh_${size(b.value)}`, id = w.passes + (s + 1) * 100 + Math.round(b.value) * 1000;
+        const T = turnOf(w, b.value), left = ((1 - w.angle / (Math.PI * 2)) * T) / pace, name = `whoosh_${size(b.value)}`, id = w.passes + (s + 1) * 100 + Math.round(b.value) * 1000;
         // Started so early that it is loudest in the moment the ball comes past the front.
         if (left <= x.lead(name) + x.lag && this.said !== id) { this.said = id; x.play(name, { v: s === 0 ? 1.1 : 0.45, rate: deep(b.value), pan: s === 0 ? 0 : a.x * 0.1, delay: Math.max(0, left - x.lead(name) - x.lag), wet: 0.08 }); }
         if (s === 0) x.loop('swing_loop', 0.3 + radius(b.value) * 0.55 + 0.25 * Math.max(0, Math.cos(w.angle)), 1.25 - radius(b.value) * 0.8, Math.sin(w.angle) * w.way * right(0) * 0.9);
@@ -80,8 +80,8 @@ export class MatchSound {
     }
     // The rush of a Time Snowball breaks off in the very moment it stops, so it has to begin before that.
     if (f && m.phase === 'rally' && f.power === 'time' && f.rush === 1 && f.z * f.dir < stopOf(f)) {
-      const left = (stopOf(f) - f.z * f.dir) / Math.abs(f.vz), need = x.lead('time_stop') + x.lag;
-      if (!this.stops && left <= need) { this.stops = true; x.play('time_stop', { x: f.x + f.vx * left, z: stopOf(f) * f.dir, v: 1.2, wet: 0.25, spread: 0, delay: Math.max(0, left - need) }); }
+      const way = (stopOf(f) - f.z * f.dir) / Math.abs(f.vz), left = way / pace, need = x.lead('time_stop') + x.lag;
+      if (!this.stops && left <= need) { this.stops = true; x.play('time_stop', { x: f.x + f.vx * way, z: stopOf(f) * f.dir, v: 1.2, wet: 0.25, spread: 0, delay: Math.max(0, left - need) }); }
     } else this.stops = false;
     // The people. They go quiet when everything hangs on one ball.
     this.quiet += ((big && m.phase === 'rally' ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt * 3));
