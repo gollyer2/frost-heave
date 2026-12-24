@@ -13,20 +13,23 @@ import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 
 import book
+import follow
 import measure as me
 from dsp import N, OUT, SR, bp, hp, kweight, loudness, note, uniform_filter1d
 
 # ---------------------------------------------------------------- what the contract asks for
 
-FIRST = {
+WANTED = {
     'feet': ['step abcdef', 'slide abc', 'jump ab', 'land ab', 'skid_loop'],
     'hands': ['pack abcd', 'catch_s abc', 'catch_m abc', 'catch_l abc', 'perfect abc', 'miss ab'],
     'ball': ['swing_loop', 'whoosh_s ab', 'whoosh_m ab', 'whoosh_l ab', 'throw_s ab', 'throw_m ab', 'throw_l ab', 'fly_loop', 'skim_loop',
              'bounce abc', 'ice abcd', 'crumble', 'burst_s ab', 'burst_m ab', 'burst_l ab', 'bank ab'],
     'crowd': ['bell abcdef', 'bells_1_loop', 'bells_2_loop', 'bells_3_loop', 'claps_1_loop', 'claps_2_loop', 'claps_3_loop', 'cheer ab', 'hush', 'horn',
               'horn_end'],
-    'place': ['wind_loop'],
+    'special': ['ready', 'echo', 'time_stop', 'time_tick', 'time_go', 'crystal', 'crystal_bounce abc'],
+    'place': ['wind_loop', 'night_loop'],
     'menu': ['ui_move', 'ui_ok', 'ui_back', 'plate', 'unlock', 'match_won', 'match_lost'],
+    'music': ['music_match_1', 'music_match_2', 'music_match_3', 'music_title', 'music_final_1', 'music_final_2', 'music_final_3', 'music_end'],
 }
 
 # How the real thing behaves. For each group:
@@ -59,11 +62,14 @@ REAL = {
     'bank': dict(sec=(2.0, 3.3), atk=(2, 40), mid=(250, 1500), fall=(300, 2300)),
     'bell': dict(sec=(0.4, 1.3), atk=(0, 2.5), mid=(900, 3600), fall=(130, 600)),
     'cheer': dict(sec=(3.9, 4.1), atk=(0, 60)), 'hush': dict(sec=(1.8, 3.0)), 'horn': dict(sec=(3.5, 5.6)), 'horn_end': dict(sec=(3.0, 5.6)),
+    'ready': dict(sec=(0.7, 1.0)), 'echo': dict(sec=(1.1, 1.35)), 'time_stop': dict(sec=(0.6, 0.8)), 'crystal': dict(sec=(0.9, 1.25), atk=(0, 4)),
+    'time_tick': dict(sec=(0.08, 0.16), atk=(0, 1.5), mid=(1500, 6000), drop=(5, 45)), 'time_go': dict(sec=(0.5, 0.75), atk=(0, 1.5), mid=(1300, 4500)),
+    'crystal_bounce': dict(sec=(0.5, 0.8), atk=(0, 1.5), mid=(1200, 4500), drop=(40, 260)),
     'ui_move': dict(sec=(0.03, 0.2), atk=(0, 3)), 'ui_ok': dict(sec=(0.1, 0.45), atk=(0, 3)), 'ui_back': dict(sec=(0.1, 0.45), atk=(0, 3)),
     'plate': dict(sec=(0.4, 0.9), atk=(0, 4)), 'unlock': dict(sec=(1.8, 3.6)), 'match_won': dict(sec=(4.0, 5.6)), 'match_lost': dict(sec=(3.0, 4.6)),
 }
 NO_NOTE = ('step', 'slide', 'jump', 'land', 'pack', 'catch', 'miss', 'whoosh', 'throw', 'bounce', 'crumble', 'burst', 'bank', 'skid', 'swing', 'fly', 'skim',
-           'claps', 'wind')                               # snow, wool and air never sing a note
+           'claps', 'wind', 'night')                               # snow, wool and air never sing a note
 STEADY = dict(swing_loop=0.6, fly_loop=0.8, skim_loop=1.5, skid_loop=1.8, bells_3_loop=1.2, claps_3_loop=1.0, bells_2_loop=2.2, claps_2_loop=1.6)
 
 bad = []
@@ -84,7 +90,7 @@ def expand(words):
 
 
 def group_of(name):
-    return name[:-2] if name not in book.SHOTS and name not in book.LOOPS and name[-2] == '_' else name
+    return name if name in book.SHOTS or name in book.LOOPS or name in book.MUSIC or name[-2] != '_' else name[:-2]
 
 
 def header(path):
@@ -108,8 +114,8 @@ def header(path):
 
 def general(name, x):
     g = group_of(name)
-    lp_ = name.endswith('_loop')
-    spec = book.LOOPS[name] if lp_ else book.SHOTS[g]
+    lp_ = book.goes_round(name)
+    spec = book.recipe(g)
     path = os.path.join(OUT, name + '.mp3')
     rate, sr, ch = header(path)
     ok(sr == 44100 and ch == 2 and 120 <= rate <= 200, name, f'is {rate:.0f} kbit/s, {sr} Hz, {ch} channels')
@@ -125,11 +131,14 @@ def general(name, x):
         l = me.average(me.loop_of(name, x))
         goal = spec['level']
     else:
-        l = loudness(x, spec['win'])
-        v = spec['vary']
+        if name in book.MUSIC:
+            import music
+            l, v, exact = music.gated(x), (), False
+        else:
+            l, v, exact = loudness(x, spec['win']), spec['vary'], spec['exact']
         goal = spec['level'] + (v[book.files_of(g).index(name) % len(v)] if v else 0)
-        on = me.onset(x, -46 if spec['exact'] else -40)
-        ok(on <= 3.0, name, f'starts after {on:.1f} ms')
+        on = me.onset(x, -46 if exact else -40)
+        ok(on <= 3 or name in book.MUSIC, name, f'starts after {on:.1f} ms')
         end = np.abs(x[-N(0.002):]).max()
         ok(me.dbs(end) < -56 and me.dbs(end) < me.dbs(pk) - 48, name, f'does not end in silence ({me.dbs(end):.0f} dBFS)')
     ok(abs(l - goal) < 0.8, name, f'loudness {l:.1f} instead of {goal:.1f} LUFS')
@@ -137,7 +146,7 @@ def general(name, x):
     y = me.loop_of(name, x) if lp_ else x
     k = (kweight(y) ** 2).sum(0)
     lost = 10 * np.log10(k.sum() / (2 * (kweight(y.mean(1)[:, None]) ** 2).sum()))
-    ok(lost < (3.0 if name.startswith(('wind', 'hush')) else 2.2), name, f'loses {lost:.1f} dB in mono')
+    ok(lost < (3.0 if name.startswith(('wind', 'night', 'hush')) else 2.2), name, f'loses {lost:.1f} dB in mono')
     ok(abs(10 * np.log10(k[0] / k[1])) < 2.5, name, f'leans to one side by {10 * np.log10(k[0] / k[1]):.1f} dB')
     if g.startswith(NO_NOTE):
         d, hz = me.tone(me.loop_of(name, x) if lp_ else x)
@@ -162,13 +171,15 @@ def nature(name, x):
 def looped(name, x):
     i = me.loops()[name]
     n, at = int(round(i['length'] * SR)), int(round(i['offset'] * SR))
-    ok(n == i['samples'] and at == i['offsetSamples'] and n == N(book.LOOPS[name]['sec']), name, 'loops.json does not fit the recipe')
+    ok(n == i['samples'] and at == i['offsetSamples'] and n == N(book.recipe(name)['sec']), name, 'loops.json does not fit the recipe')
     ok(at >= 2205 and at + n + 2205 <= len(x), name, 'too little run-in or run-out')
     # the sound round the start and the sound round the end must be the same sound, whatever a decoder adds in front
     w = 2000
     a, b = x[at - w:at + w].ravel(), x[at + n - w:at + n + w].ravel()
     c = float(np.corrcoef(a, b)[0, 1])
     ok(c > 0.95, name, f'start and end do not match (correlation {c:.3f})')
+    if name in book.MUSIC:                                              # follow.py compares its join with its other bar lines
+        return f"{i['length']:5.1f} s  join {c:.4f}"
     s = me.seam(name, x)
     ok(s['spectral'] < max(1.6, s['worst']) and s['step'] < 1.3 and abs(s['level']) < s['usual'] + 1.0, name, f'the join can be heard: {s}')
     wob = me.wobble(me.loop_of(name, x))
@@ -330,7 +341,56 @@ def is_hush(name, x):
     return f'{drop:.0f} dB down after 0.6 s'
 
 
-SPECIAL = dict(catch_s=is_catch, catch_m=is_catch, catch_l=is_catch, perfect=is_perfect, whoosh_s=is_whoosh, whoosh_m=is_whoosh, whoosh_l=is_whoosh,
+def is_ready(name, x):
+    """Three notes climb and open into the octave."""
+    said = []
+    for q, at in (('E5', 0.065), ('A5', 0.13), ('D6', 0.195)):
+        e = me.dbs(me.partial(x, note(q)))
+        up = e[N(at + 0.02):N(at + 0.05)].max() - e[N(at - 0.03)]
+        ok(up > 5, name, f'{q} does not come in at {at} s (rises by {up:.0f} dB)')
+        said.append(f'{q} +{up:.0f} dB')
+    hi = me.octaves(x[N(0.2):N(0.4)])
+    ok(10 * np.log10((10 ** (hi[6:8] / 10)).sum()) > -14, name, 'has nothing between 1.4 and 5.6 kHz to cut through')
+    return ', '.join(said)
+
+
+def is_echo(name, x):
+    """The same again after 0.6 s, but paler."""
+    import special
+    k, at = kweight(x), special.AGAIN
+    e = me.dbs(me.envelope(k, 20))
+    first, before, again = e[:N(0.1)].max(), e[N(at - 0.05):N(at - 0.012)].max(), e[N(at):N(at + 0.09)].max()
+    ok(again > before + 4, name, f'nothing comes at {at} s ({again - before:.0f} dB over what was there)')
+    ok(-18 < again - first < -4, name, f'the double is {first - again:.0f} dB weaker')
+    top = [me.dbs(np.sqrt((hp(x, 3000, 4)[N(a):N(a + 0.15)] ** 2).mean())) for a in (0, at)]
+    ok(top[1] < top[0] - 14, name, 'the double is not pale')
+    return f'comes back after {at} s, {first - again:.0f} dB weaker, its top {top[0] - top[1]:.0f} dB'
+
+
+def is_stop(name, x):
+    import special
+    e = me.dbs(me.envelope(kweight(x), 8))
+    b = N(special.STOP)
+    top, gone, frost = e[:b].max(), e[b + N(0.03):b + N(0.05)].min(), e[b + N(0.06):b + N(0.35)].max()
+    ok(int(np.argmax(e)) > b - N(0.05), name, 'is not loudest where it is cut off')
+    ok(gone < top - 30, name, f'does not stop: still {top - gone:.0f} dB down after 40 ms')
+    ok(-40 < frost - top < -12, name, f'the frost is {top - frost:.0f} dB under the rush')
+    return f'cut off at {special.STOP * 1000:.0f} ms, {top - gone:.0f} dB in 40 ms, frost {top - frost:.0f} dB under it'
+
+
+def is_bounce(name, x):
+    import special
+    want = note(special.COUNT['abc'.index(name[-1])])
+    f1 = partials(x[N(0.05):N(0.4)], 800)[0][0]
+    ok(abs(1200 * np.log2(f1 / want)) < 15, name, f'rings at {f1:.0f} instead of {want:.0f} Hz')
+    p, f = me.spectrum(x[:N(0.15)])
+    glass = 10 * np.log10(p[f > 1.6 * f1].sum() / p[(f > 0.9 * f1) & (f < 1.1 * f1)].sum())
+    ok(glass > 0, name, f'is a tone and not glass: only {glass:.0f} dB above its note')
+    return f'{f1:.0f} Hz, its glass {glass:+.0f} dB against the note'
+
+
+SPECIAL = dict(ready=is_ready, echo=is_echo, time_stop=is_stop, crystal_bounce=is_bounce, catch_s=is_catch, catch_m=is_catch, catch_l=is_catch, perfect=is_perfect,
+        whoosh_s=is_whoosh, whoosh_m=is_whoosh, whoosh_l=is_whoosh,
                swing_loop=is_swing, ice=is_ice, bell=is_bell, bank=is_bank,
                horn=is_horn, horn_end=is_horn, hush=is_hush)
 
@@ -338,8 +398,7 @@ SPECIAL = dict(catch_s=is_catch, catch_m=is_catch, catch_l=is_catch, perfect=is_
 def one(name):
     x = me.load(name)
     l, pk = general(name, x)
-    lp_ = name.endswith('_loop')
-    line = f'{name:14s} {l:6.1f} LUFS  peak {pk:5.1f}  ' + (looped(name, x) if lp_ else nature(name, x))
+    line = f'{name:14s} {l:6.1f} LUFS  peak {pk:5.1f}  ' + (looped(name, x) if book.goes_round(name) else nature(name, x))
     fn = SPECIAL.get(group_of(name))
     return line + ('\n' + ' ' * 38 + fn(name, x) if fn else ''), l
 
@@ -378,7 +437,7 @@ def balance(l):
             ('whooshes grow with the ball, clear of the swing and under the catch', all(low('swing_loop') + 4 < top('whoosh_' + s) < low('catch_' + s) + 0.5 for s in 'sml')
              and top('whoosh_s') < low('whoosh_m') and top('whoosh_m') < low('whoosh_l')),
             ('the crowd grows by 3 dB or more', all(l[f'{g}_{i + 1}_loop'] - l[f'{g}_{i}_loop'] > 3 for g in ('bells', 'claps') for i in (1, 2))),
-            ('wind under everything', max(v for n, v in l.items() if n == 'wind_loop') <= -27),
+            ('wind and night under everything', max(l['wind_loop'], l['night_loop']) <= -27),
             ('even a frenzy stays under the play', l['bells_3_loop'] < low('whoosh_s') - 3 and l['claps_3_loop'] < low('whoosh_s') - 3),
             ('menu under the game', top('ui_move', 'ui_ok', 'ui_back') < low('catch_s') - 3)):
         ok(cond, 'balance', 'broken: ' + what)
@@ -406,7 +465,7 @@ def main():
     words = [a for a in sys.argv[1:] if not a.startswith('-')]
     quiet = '-q' in sys.argv
     book.load()
-    want = [n for part in FIRST.values() for n in expand(part)]
+    want = [n for part in WANTED.values() for n in expand(part)]
     names = [n for n in want if not words or any(n.startswith(w) for w in words)]
     for n in names:
         ok(os.path.exists(os.path.join(OUT, n + '.mp3')), n, 'is missing')
@@ -417,10 +476,13 @@ def main():
         for n in here:
             print(got[n][0])
     l = {n: got[n][1] for n in here}
-    print(variants(here))
+    if any(n not in book.MUSIC for n in here):
+        print(variants(here))
+    if all(n in here for n in book.MUSIC):
+        print('\n'.join(follow.score_sheet(ok)))
     if not words and len(here) == len(want):
         print(balance(l))
-        known = set(want) | {f for n in list(book.SHOTS) + list(book.LOOPS) for f in book.files_of(n)}
+        known = set(want) | {f for n in [*book.SHOTS, *book.LOOPS, *book.MUSIC] for f in book.files_of(n)}
         for f in os.listdir(OUT):
             ok(f == 'loops.json' or (f.endswith('.mp3') and f[:-4] in known), f, 'nobody asked for this file')
         ok(all(n in known for n in me.loops()), 'loops.json', 'knows loops that do not exist')

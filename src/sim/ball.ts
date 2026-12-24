@@ -92,10 +92,12 @@ export function launch(b: Ball, kind: Kind, ax: number, az: number, speed: numbe
 /** Whose half it flies to. After it came back from a bank that is whoever's half it is in. */
 export const aimedAt = (b: Ball): Side => (b.banks ? (b.z > 0 ? 0 : 1) : b.by === 0 ? 1 : 0);
 
+/** How far along its way a Time Snowball stops: just over the line, or a step in front of whoever threw it from there. */
+export const stopOf = (b: Ball) => Math.max(0, b.start * b.dir + 0.7);
 /** A Time Snowball that has just come from z0 to its place: there it hangs for a beat. */
 export function halts(b: Ball, z0: number): boolean {
   if (b.power !== 'time' || b.rush !== 1) return false;
-  const stop = Math.max(0, b.start * b.dir + 0.7);
+  const stop = stopOf(b);
   if (z0 * b.dir >= stop || b.z * b.dir < stop) return false;
   b.wait = POWER.beat; return true;
 }

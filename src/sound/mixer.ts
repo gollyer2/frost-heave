@@ -9,7 +9,7 @@ const LOOPS = ['skid_loop', 'swing_loop', 'fly_loop', 'skim_loop', 'bells_1_loop
 const MUSIC = ['music_title', 'music_match_1', 'music_match_2', 'music_match_3', 'music_final_1', 'music_final_2', 'music_final_3', 'music_end'];
 
 interface Take { b: AudioBuffer; /** Seconds before it starts and until it is loudest. */ at: number; peak: number; /** Brings every sound to the same loudness, so that the mix is made of plain numbers. */ gain: number }
-interface Loop { s: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode; v: number }
+interface Loop { s: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode; v: number; /** The moment its first note belongs to. */ at: number }
 export interface Shot { v?: number; rate?: number; spread?: number; x?: number; z?: number; pan?: number; delay?: number; wet?: number; gap?: number; dull?: number }
 
 /** Where a sound starts, where it is loudest and how loud it seems, judged by its loudest 50 ms without the deep part nobody hears. */
@@ -92,10 +92,10 @@ export class Mixer {
   /** A sound that goes on: asked for with every picture, how loud, how high, how far to the side. */
   loop(name: string, v: number, rate = 1, pan = 0) { this.want.set(name, [Math.max(0, v || 0), rate || 1, pan || 0]); }
 
-  private begin(name: string, to: AudioNode, when = 0): Loop | null {
+  private begin(name: string, to: AudioNode, when = 0, from = 0): Loop | null {
     const t = this.takes.get(name), c = this.c!; if (!t) return null;
-    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), m = this.marks[name], a = m?.offset ?? 0; s.buffer = t.b; s.loop = true; s.loopStart = a; s.loopEnd = m ? a + m.length : t.b.duration; g.gain.value = 0;
-    s.connect(g); g.connect(p); p.connect(to); s.start(when, a); return { s, g, p, v: 0 };
+    const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(), m = this.marks[name], a = m?.offset ?? 0; s.buffer = t.b; s.loop = name !== 'music_end'; s.loopStart = a; s.loopEnd = m ? a + m.length : t.b.duration; g.gain.value = 0;
+    s.connect(g); g.connect(p); p.connect(to); s.start(when, a + from); return { s, g, p, v: 0, at: when - from };
   }
 
   /** Which pieces of music play, and how loud. Layers of one piece start together and stay in step. */
@@ -112,7 +112,11 @@ export class Mixer {
     }
     for (const [n, l] of this.loops) if (!this.want.has(n)) { l.v = soft(l.v, 0, 8); l.g.gain.setTargetAtTime(l.v, now, 0.02); }
     this.want.clear();
-    const fresh = Object.keys(this.mix).filter((n) => !this.tracks.has(n) && this.takes.has(n)); if (fresh.length) { const at = now + 0.06; for (const n of fresh) { const t = this.begin(n, this.music, at); if (t) this.tracks.set(n, t); } }
+    const fresh = Object.keys(this.mix).filter((n) => !this.tracks.has(n) && this.takes.has(n)); if (fresh.length) {
+      // A layer that comes late, because it was still loading or still fading out, joins where the others are.
+      const at = now + 0.06, on = Object.keys(this.mix).map((n) => this.tracks.get(n)).find((t) => t);
+      for (const n of fresh) { const t = this.begin(n, this.music, at, on ? (at - on.at) % (this.marks[n]?.length ?? Infinity) : 0); if (t) this.tracks.set(n, t); }
+    }
     for (const [n, t] of this.tracks) { const v = this.mix[n]; t.v = soft(t.v, v ?? 0, v === undefined ? 1.1 : 1.6); t.g.gain.setTargetAtTime(t.v, now, 0.03); if (v === undefined && t.v < 0.004) { t.s.stop(); t.p.disconnect(); this.tracks.delete(n); } }
     this.dull.frequency.setTargetAtTime(20000 * (1 - this.muffle) ** 2 + 520 * this.muffle, now, 0.03);
     this.duck = soft(this.duck, 1 - this.muffle * 0.5, 6); this.master.gain.setTargetAtTime(this.vol.all, now, 0.03); this.fx.gain.setTargetAtTime(this.vol.fx, now, 0.03); this.music.gain.setTargetAtTime(this.vol.music * this.duck, now, 0.03);

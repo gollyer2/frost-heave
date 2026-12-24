@@ -2,7 +2,7 @@
 
 python render.py                      everything
 python render.py catch perfect_a      some: names, or the beginning of names
-python render.py feet hands           whole chapters: feet hands ball crowd valley menu
+python render.py feet hands           whole chapters: feet hands ball crowd special valley menu music
 python render.py --jobs 4 ...         how many processes (default 4)
 """
 import sys
@@ -11,7 +11,7 @@ from multiprocessing import Pool
 sys.dont_write_bytecode = True
 import book
 
-CHAPTERS = ('feet', 'hands', 'ball', 'crowd', 'valley', 'menu')
+CHAPTERS = ('feet', 'hands', 'ball', 'crowd', 'special', 'valley', 'menu', 'music')
 
 
 def job(name):
@@ -24,7 +24,7 @@ def pick(words):
     out = []
     for w in words:
         if w in CHAPTERS:
-            out += [n for n in names if (book.SHOTS.get(n) or book.LOOPS.get(n))['fn'].__module__ == w]
+            out += [n for n in names if book.recipe(n)['fn'].__module__ == w]
         else:
             out += [n for n in names if n == w or w in book.files_of(n)] or [n for n in names if n.startswith(w)]
     return list(dict.fromkeys(out)) if words else names

@@ -1,4 +1,5 @@
 import { right, type Side } from '../sim/court.ts';
+import { stopOf } from '../sim/ball.ts';
 import type { Match, MatchEvent } from '../sim/match.ts';
 import { turnOf } from '../sim/swing.ts';
 import { radius } from '../sim/tune.ts';
@@ -14,7 +15,7 @@ export class MatchSound {
   heat = 0;
   /** Behind the house there is nobody but the two of you. */
   alone = false;
-  private x: Mixer; private near = 0; private said = -1; private quiet = 0; private hold = 0; private t = 0;
+  private x: Mixer; private near = 0; private said = -1; private stops = false; private quiet = 0; private hold = 0; private t = 0;
 
   constructor(x: Mixer) { this.x = x; }
 
@@ -42,13 +43,14 @@ export class MatchSound {
     } else if (e.t === 'fall') x.play('bank', { x: e.x, z: e.z, v: 1.3, wet: 0.15 });
     else if (e.t === 'ready') { if (e.side === 0) x.play('ready', { v: 0.8, wet: 0.2 }); }
     else if (e.t === 'power') x.play(e.power === 'crystal' ? 'crystal' : e.power === 'echo' ? 'echo' : 'time_stop', { ...at, v: 1, rate: e.power === 'time' ? 1.12 : 1, wet: 0.3 });
-    else if (e.t === 'halt') { x.play('time_stop', { x: e.x, z: e.z, v: 1.2, wet: 0.25, spread: 0 }); x.play('time_tick', { x: e.x, z: e.z, v: 1.1, spread: 0, delay: 0.02 }); }
+    else if (e.t === 'halt') { this.stops = false; x.play('time_tick', { x: e.x, z: e.z, v: 1.1, spread: 0, delay: 0.02 }); }
     else if (e.t === 'tick') x.play('time_tick', { x: e.x, z: e.z, v: 1.25, spread: 0 });
     else if (e.t === 'go') x.play('time_go', { x: e.x, z: e.z, v: 1.3, wet: 0.2, spread: 0 });
     else if (e.t === 'echo') x.play('echo', { x: e.x, z: e.z, v: 0.9, wet: 0.35 });
     else if (e.t === 'fade') x.play('burst_s', { x: e.x, z: e.z, v: 0.4, wet: 0.4, dull: 5000 });
     else if (e.t === 'merge') { if (e.value) { x.play(`catch_${size(e.value)}`, { ...at, v: 1.1, rate: deep(e.value) * 1.06, wet: 0.2 }); this.heat = Math.min(1, this.heat + 0.12); } else x.play('crumble', { ...at, v: 0.7 }); if (e.perfect) x.play('perfect', { ...at, v: e.side === 0 ? 1.1 : 0.6, wet: 0.25, rate: 1.06 }); }
-    else if (e.t === 'glass') x.play('crystal_bounce', { x: e.x, z: e.z, v: 1.25, wet: 0.4 });
+    // Every bank it meets rings a step higher, so the ear knows how much is left in it.
+    else if (e.t === 'glass') x.play(`crystal_bounce_${'abc'[Math.min(2, Math.max(0, (m.balls.find((b) => b.power === 'crystal')?.banks ?? 1) - 1))]}`, { x: e.x, z: e.z, v: 1.25, wet: 0.4, spread: 0.01 });
     else if (e.t === 'shatter') { x.play('crystal', { x: e.x, z: e.z, v: 1.2, rate: 0.8, wet: 0.4 }); x.play('burst_s', { x: e.x, z: e.z, v: 0.8 }); }
     else if (e.t === 'over' && !this.alone) x.play('horn_end', { v: 0.8, delay: 0.7, wet: 0.4 });
   }
@@ -76,6 +78,11 @@ export class MatchSound {
       const d = Math.hypot(f.x - ear.x, f.z - ear.z + 3), near = 1 / (1 + (d / 4.5) ** 2), v = Math.hypot(f.vx, f.vz);
       x.loop(f.kind === 'skim' ? 'skim_loop' : 'fly_loop', 0.1 + near * 1.1, (0.75 + v * 0.022) * (f.by === 1 ? 1 + near * 0.25 : 1) * (f.rush > 1 ? 1.35 : 1), (f.x - ear.x) / 6);
     }
+    // The rush of a Time Snowball breaks off in the very moment it stops, so it has to begin before that.
+    if (f && m.phase === 'rally' && f.power === 'time' && f.rush === 1 && f.z * f.dir < stopOf(f)) {
+      const left = (stopOf(f) - f.z * f.dir) / Math.abs(f.vz), need = x.lead('time_stop') + x.lag;
+      if (!this.stops && left <= need) { this.stops = true; x.play('time_stop', { x: f.x + f.vx * left, z: stopOf(f) * f.dir, v: 1.2, wet: 0.25, spread: 0, delay: Math.max(0, left - need) }); }
+    } else this.stops = false;
     // The people. They go quiet when everything hangs on one ball.
     this.quiet += ((big && m.phase === 'rally' ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt * 3));
     this.heat += (0.1 - this.heat) * (1 - Math.exp(-dt * (m.phase === 'rally' ? 0.05 : 0.35)));

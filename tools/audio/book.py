@@ -2,6 +2,7 @@
 
     @shot('catch_s', 'abc', level=-17)     fn(v, r) -> sound       writes catch_s_a.mp3, catch_s_b.mp3, catch_s_c.mp3
     @loop('swing_loop', 2.0, level=-20)    fn(n, r) -> n samples   writes swing_loop.mp3 and its line in loops.json
+    music signs in by itself, see music.py
 
 Loudness is what balances the game: with every file played at gain 1 a step stays under a catch and a catch under a perfect
 one. For one-shots it is measured over the loudest 0.2 s, for loops over the whole loop (LUFS, K-weighted). No file peaks
@@ -19,7 +20,7 @@ from materials import _make, _rooms, space
 
 CEIL = -1.0
 PAD = 4410                      # a tenth of a second before and after each loop, see write_loop
-SHOTS, LOOPS = {}, {}
+SHOTS, LOOPS, MUSIC = {}, {}, {}
 
 
 def shot(name, letters='', level=-16.0, win=0.2, vary=(), exact=False, fout=0.02, tail=-62.0, kbps=160, squeeze=6.0, tips=4.0):
@@ -40,15 +41,24 @@ def loop(name, sec, level=-22.0, drive=1.2, kbps=160):
 
 def files_of(name):
     """The files one recipe writes."""
-    if name in LOOPS or not SHOTS[name]['letters']:
+    if name not in SHOTS or not SHOTS[name]['letters']:
         return [name]
     return [f'{name}_{c}' for c in SHOTS[name]['letters']]
 
 
+def recipe(name):
+    return SHOTS.get(name) or LOOPS.get(name) or MUSIC[name]
+
+
+def goes_round(name):
+    """Is this file a loop?"""
+    return name in LOOPS or name in MUSIC and MUSIC[name]['loops']
+
+
 def load():
     """All recipes, in the order of the contract."""
-    import feet, hands, ball, crowd, valley, menu            # noqa: F401  (they sign in on import)
-    return list(SHOTS) + list(LOOPS)
+    import feet, hands, ball, crowd, special, valley, menu, music     # noqa: F401  (they sign in on import)
+    return list(SHOTS) + list(LOOPS) + list(MUSIC)
 
 
 # ---------------------------------------------------------------- one-shots
@@ -201,5 +211,5 @@ def note_down(name, entry):
 
 def make(name):
     t = time.time()
-    said = make_loop(name) if name in LOOPS else make_shot(name)
+    said = MUSIC[name]['fn']() if name in MUSIC else make_loop(name) if name in LOOPS else make_shot(name)
     return f'{said}   [{time.time() - t:.1f} s]'

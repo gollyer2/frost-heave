@@ -3,6 +3,7 @@
 python look.py catch_m perfect          a table and one picture of these (names or beginnings of names)
 python look.py --name hands catch miss  the same, picture called hands.png
 python look.py --zoom 0.1 catch         only the first 0.1 s
+python look.py --sheet match            music: all layers together, bar lines, and the written tune laid over it (match final title end)
 """
 import glob
 import os
@@ -31,7 +32,7 @@ def table(names):
           + ' '.join(f'{int(o) if o < 1000 else str(int(o / 1000)) + "k":>4}' for o in me.OCTAVES) + ' |   tone')
     for n in names:
         x = me.load(n)
-        lp = n.endswith('_loop')
+        lp = n in me.loops()
         if lp:
             x = me.loop_of(n, x)
         c = [me.centroid(x, a, b) for a, b in ((0, 0.015), (0.015, 0.06), (0.06, 0.2), (0.2, 0.6))]
@@ -82,7 +83,7 @@ def picture(name, names, cols=3, zoom=None, size=(4.6, 3.5)):
         a.axis('off')
     for i, nm in enumerate(names):
         x = me.load(nm)
-        if nm.endswith('_loop'):
+        if nm in me.loops():
             x = me.loop_of(nm, x)
         x = x[:N(zoom)] if zoom else x
         r, c = divmod(i, cols)
@@ -110,8 +111,46 @@ def picture(name, names, cols=3, zoom=None, size=(4.6, 3.5)):
     print('picture:', os.path.relpath(p, dsp.ROOT).replace(os.sep, '/'))
 
 
+def sheet(piece):
+    """Did they play what is written? The piece from 60 Hz to 5 kHz with its bars, and the tune drawn where it should be."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import book
+    import follow
+    import music
+    book.load()
+    names = follow.SETS.get(piece, ['music_' + piece])
+    x = sum(follow.played(n) for n in names)
+    stand, tune = music.TUNES[names[-1]]
+    zero = stand.zero
+    fig, ax = plt.subplots(2, 1, figsize=(26, 12), dpi=62, gridspec_kw=dict(height_ratios=[4, 1], hspace=0.05), sharex=True)
+    f, t, z = dsp.signal.spectrogram(x.mean(1), SR, nperseg=6144, noverlap=6144 - 768, nfft=8192)
+    z = me.dbs(np.sqrt(z))
+    ax[0].pcolormesh(t, f, z, vmin=z.max() - 70, vmax=z.max() - 4, cmap='magma', shading='auto', rasterized=True)
+    ax[0].set_yscale('log'), ax[0].set_ylim(60, 5000)
+    for at, ln, m, _, _ in tune:
+        ax[0].plot([stand.sec(at) - zero, stand.sec(at + ln) - zero], [dsp.note(m)] * 2, color='#46e0e0', lw=1.4)
+    d = len(x) / SR
+    for lv, lw in ((0.03, 0.5), (1.5, 1.8)):
+        ax[1].plot(np.arange(len(x))[::200] / SR, (10 * np.log10(dsp.uniform_filter1d((dsp.kweight(x) ** 2).sum(1), N(lv)) + 1e-9) - 0.691)[::200], lw=lw)
+    ax[1].set_ylim(-60, -4), ax[1].set_xlim(0, d), ax[1].grid(alpha=0.3)
+    for b in range(stand.bars + 1):
+        for q in ax:
+            q.axvline(stand.sec(4 * b) - zero, color='#9aa' if q is ax[0] else 'k', lw=0.5)
+    p = os.path.join(SHOTS, f'music_{piece}.png')
+    os.makedirs(SHOTS, exist_ok=True)
+    fig.savefig(p, bbox_inches='tight', pad_inches=0.04)
+    plt.close(fig)
+    print('picture:', os.path.relpath(p, dsp.ROOT).replace(os.sep, '/'))
+
+
 if __name__ == '__main__':
     a = sys.argv[1:]
+    if '--sheet' in a:
+        for w in a[a.index('--sheet') + 1:]:
+            sheet(w)
+        sys.exit()
     opt = {}
     for key in ('--name', '--zoom', '--cols'):
         if key in a:

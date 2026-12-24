@@ -328,3 +328,48 @@ def _bars(out, i0, f, a, tau, amp, pl, pr, stop, atk):
                 out[i, 1] += re * pr * g
             dd = d if j < stop else ds
             re, im = (re * cr + im * ci) * dd, (im * cr - re * ci) * dd
+
+
+@njit(cache=True, fastmath=True)
+def _fiddle(f0, vb, slope, beta, pole, gain, lead):
+    """A bowed string. Two waves run on it, bow to nut and bow to bridge; under the bow the string sticks to the hair, tears
+    loose and sticks again. f0, vb (speed of the bow, its sign is its direction), slope (light 5 .. heavy 1), pole (how dull the
+    string is) and lead (the delay that dullness costs) for every sample. Gives the wave that arrives at the bridge."""
+    n = len(f0)
+    size = 4096
+    A = np.zeros(size)
+    B = np.zeros(size)
+    out = np.empty(n)
+    w = 0
+    z = 0.0
+    for i in range(n):
+        P = 44100.0 / f0[i] - lead[i]
+        lb = beta * P
+        if lb < 2.0:
+            lb = 2.0
+        ln = P - lb
+        # what comes back from both ends, read between the samples (third order, so that no pitch is duller than another)
+        j = int(lb)
+        u = lb - j
+        x0, x1, x2, x3 = B[(w - j + 1) % size], B[(w - j) % size], B[(w - j - 1) % size], B[(w - j - 2) % size]
+        b = x1 + 0.5 * u * (x2 - x0 + u * (2 * x0 - 5 * x1 + 4 * x2 - x3 + u * (3 * (x1 - x2) + x3 - x0)))
+        j = int(ln)
+        u = ln - j
+        x0, x1, x2, x3 = A[(w - j + 1) % size], A[(w - j) % size], A[(w - j - 1) % size], A[(w - j - 2) % size]
+        a = x1 + 0.5 * u * (x2 - x0 + u * (2 * x0 - 5 * x1 + 4 * x2 - x3 + u * (3 * (x1 - x2) + x3 - x0)))
+        z += (1.0 - pole[i]) * (b - z)
+        rb = -gain * z
+        rn = -0.997 * a
+        dv = vb[i] - (rb + rn)
+        t = abs(dv * slope[i]) + 0.75
+        rho = 1.0 / (t * t * t * t)
+        if rho > 0.98:
+            rho = 0.98
+        elif rho < 0.01:
+            rho = 0.01
+        vn = dv * rho
+        A[w] = rb + vn
+        B[w] = rn + vn
+        w = (w + 1) % size
+        out[i] = b
+    return out
