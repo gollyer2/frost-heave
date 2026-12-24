@@ -16,8 +16,8 @@ const wrap = (a: number) => a - TAU * Math.round(a / TAU), ease = (u: number) =>
 
 export type Who = 'you' | 'bruno' | 'sanna' | 'pim' | 'magnus' | 'oda';
 /** How everybody is dressed and built. */
-const DRESS: Record<Who, { head: string; extra?: string; stout?: number; slight?: number; size?: number }> = {
-  you: { head: 'Head_You' }, bruno: { head: 'Head_Bruno', stout: 1, size: 1.03 }, sanna: { head: 'Head_Sanna', slight: 0.35 }, pim: { head: 'Head_Pim', slight: 0.9, size: 0.94 }, magnus: { head: 'Head_Magnus', stout: 0.55, size: 1.05 }, oda: { head: 'Head_Oda', extra: 'Extra_Oda', stout: 0.35, size: 0.95 },
+const DRESS: Record<Who, { head: string; extra?: string; bare?: boolean; stout?: number; slight?: number; size?: number }> = {
+  you: { head: 'Head_You' }, bruno: { head: 'Head_Bruno', stout: 1, size: 1.03 }, sanna: { head: 'Head_Sanna', slight: 0.35 }, pim: { head: 'Head_Pim', slight: 0.9, size: 0.94 }, magnus: { head: 'Head_Magnus', stout: 0.55, size: 1.05 }, oda: { head: 'Head_Oda', extra: 'Extra_Oda', bare: true, stout: 0.35, size: 0.95 },
 };
 
 /** The people of the game and everything they can do, loaded once. */
@@ -51,14 +51,14 @@ export class AthleteView implements Figure {
   private root: THREE.Object3D; private bones: THREE.Bone[] = []; private b: Record<string, THREE.Bone> = {}; private moves: Moves; private size: number;
   private low: Pose; private up: Pose; private tmp: Pose; private shown: Pose; private carryLow: Carry; private carryUp: Carry; private upper: number[]; private lower: number[];
   private keyLow = ''; private keyUp = ''; private upW = 0; private run = 0; private runW = 0; private idle = Math.random() * 2; private yaw = 0; private yawOff = 0; private yawT = 1; private airT = 0; private landT = 9; private thrown: { clip: string; t: number; kind: Kind } | null = null; private packT = 0; private pushT = 0;
-  private feet: Foot[]; private arms: Arm[]; private tails: Tail[]; private was = new THREE.Vector3(); private vel = new THREE.Vector3(); private lean = new THREE.Vector3(); private headYaw = 0; private headPitch = 0; private holding = false; private first = true; private wind = new THREE.Vector3(); private time = Math.random() * 9;
+  private feet: Foot[]; private arms: Arm[]; private tails: Tail[] = []; private was = new THREE.Vector3(); private vel = new THREE.Vector3(); private lean = new THREE.Vector3(); private headYaw = 0; private headPitch = 0; private holding = false; private first = true; private wind = new THREE.Vector3(); private time = Math.random() * 9;
   private v = new THREE.Vector3(); private w = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private grip = [0, 0];
 
   /** Arms straight out and legs together, 0 to 1: the letter T. */
   tee = 0; star = 0;
 
   constructor(cast: Cast, who: Who, dye: THREE.Color, size = 1) {
-    this.who = who; const o = DRESS[who], keep = new Set(['Body', 'Mitts', 'Scarf', o.head, o.extra ?? '']); this.size = (o.size ?? 1) * size;
+    this.who = who; const o = DRESS[who], keep = new Set(['Body', 'Mitts', o.bare ? '' : 'Scarf', o.head, o.extra ?? '']); this.size = (o.size ?? 1) * size;
     this.root = clone(cast.model); this.group.add(this.root); const drop: THREE.Object3D[] = [], names = ['Body', 'Mitts', 'Scarf', ...Object.values(DRESS).flatMap((q) => [q.head, q.extra ?? ''])];
     this.root.traverse((n) => {
       if ((n as THREE.Bone).isBone) { this.bones.push(n as THREE.Bone); this.b[n.name] = n as THREE.Bone; }
@@ -77,7 +77,7 @@ export class AthleteView implements Figure {
     this.feet = (['L', 'R'] as const).map((s, i) => ({ hip: this.b['Thigh' + s], knee: this.b['Shin' + s], ankle: this.b['Foot' + s], toe: this.b['Toe' + s], on: false, x: 0, z: 0, ox: 0, oz: 0, step: -1, fx: 0, fz: 0, lift: 0, side: i ? -1 : 1 }));
     this.arms = (['L', 'R'] as const).map((s, i) => ({ up: this.b['UpperArm' + s], low: this.b['LowerArm' + s], hand: this.b['Hand' + s], palm: new THREE.Vector3(0, 0.1, -0.05), side: i ? -1 : 1, k: 0 }));
     const has = (l: string[]) => l.map((k) => this.b[k]).filter(Boolean);
-    this.tails = [new Tail(has(['Scarf1', 'Scarf2', 'Scarf3', 'Scarf4']), { stiff: 34, drag: 3.4, keep: this.b.Chest, r: 0.2 })]; if (who === 'sanna' || who === 'oda') this.tails.push(new Tail(has(['Braid1', 'Braid2', 'Braid3']), { stiff: 40, drag: 3.6, keep: this.b.Chest, r: 0.19 }));
+    if (!o.bare) this.tails.push(new Tail(has(['Scarf1', 'Scarf2', 'Scarf3', 'Scarf4']), { stiff: 34, drag: 3.4, keep: this.b.Chest, r: 0.2 })); if (who === 'sanna' || who === 'oda') this.tails.push(new Tail(has(['Braid1', 'Braid2', 'Braid3']), { stiff: 40, drag: 3.6, keep: this.b.Chest, r: 0.19 }));
     this.root.scale.setScalar(this.size);
   }
 
