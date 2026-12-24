@@ -9,7 +9,7 @@ import { Title } from '../draw/title.ts';
 import { Winters } from '../draw/winters.ts';
 import type { World } from '../draw/world.ts';
 import { brush, dyed, forget, soon } from '../draw/yarn.ts';
-import { noInput } from '../sim/athlete.ts';
+import { newAthlete, noInput } from '../sim/athlete.ts';
 import { newBall, type Ball, type Power } from '../sim/ball.ts';
 import type { Match, MatchEvent } from '../sim/match.ts';
 import { POWER } from '../sim/tune.ts';
@@ -91,7 +91,7 @@ export class App {
   // ---- title
 
   toTitle(quick = false) {
-    const { camera, world } = this.k, set = () => { this.enter('title'); this.leave(); world.go('lake'); world.mood('day'); this.title.start(quick); this.hud(false); camera.show([0.35, 1.5, 3.0, -0.2, 1.36, 10, 35], [-0.25, 1.42, 3.5, -0.25, 1.24, 10, 35], 7); };
+    const { camera, world } = this.k, set = () => { this.enter('title'); this.leave(); world.go('lake'); this.title.start(quick); world.mood('day'); this.hud(false); camera.show([0.35, 1.5, 3.0, -0.2, 1.36, 10, 35], [-0.25, 1.42, 3.5, -0.25, 1.24, 10, 35], 7); };
     if (this.play) this.swap(set, 0.2); else set();
     const learned = this.save.learned.includes('first'), began = Object.keys(this.save.won).length > 0;
     this.ui.show('title', [this.ui.menu([{ text: began ? 'Go on' : 'Play', go: () => (learned ? this.toCup() : this.first()), first: true }, ...(learned ? [{ text: 'Rally with Oda', go: () => this.together() }, { text: 'Lesson', go: () => this.first() }] : []), { text: 'Settings', go: () => this.settings(() => this.toTitle(true)) }], 'row')]);
@@ -139,7 +139,7 @@ export class App {
   /** How it all began, once; then the lesson with Oda, behind the house. */
   first() {
     this.ui.close(); if (this.save.learned.includes('first')) return this.swap(() => { this.prepare(ODA, true); this.lessonOne(); }, 0.25);
-    this.swap(() => { const { world, camera, controls } = this.k; this.enter('winters'); this.leave(); world.go('yard'); world.mood('dawn'); this.winters.start(); this.hud(true); void controls.lock(); camera.run(() => this.winters.shot()); }, 0.25);
+    this.swap(() => { const { world, camera, controls } = this.k; this.enter('winters'); this.leave(); soon('Oda', NAME('oda')); world.go('yard'); this.winters.start(); world.mood('dawn'); this.hud(true); void controls.lock(); camera.run(() => this.winters.shot()); }, 0.25);
   }
 
   /** A line of the story, or none. */
@@ -363,10 +363,15 @@ export class App {
     const { world, stage, camera } = this.k, next = () => new Promise((f) => requestAnimationFrame(f)); this.prepare(TOUR[0]); const p = this.play!, m = p.match, B = (by: 0 | 1, state: 'fly' | 'held', kind: Ball['kind']) => { const b = newBall(by, 4); b.state = state; b.kind = kind; b.bands = [0, 1, 0, 1]; b.x = by ? 1 : -1; b.y = 1; b.z = by ? -2 : 2; b.vz = by ? 9 : -9; return b; };
     const special = (['time', 'echo', 'crystal'] as Power[]).map((power, i) => Object.assign(B(i % 2 ? 1 : 0, 'fly', 'drive'), { power, x: i - 1, echo: power === 'echo' }));
     m.balls.push(B(0, 'fly', 'curve'), B(1, 'fly', 'drive'), ...special); m.phase = 'rally'; world.marks.splash(0, 0, 1, 1, 1, dyeOf('bruno')); world.marks.boot(1, 1, 0); world.marks.groove(0, 0, 1, 1, 0.2, 0.05); world.later(() => { world.banks[0].dent(world.r, 0, 1, 0.3); world.banks[1].shape(world.r, p.players[1].figure.group); world.banks[0].write(world.r, 'I', 0, 1, 0.5, 0.1); });
+    const all = TOUR.slice(1).map((s, i) => { const v = this.k.cast.get(s.who, dyeOf(s.who)); v.update(newAthlete(1), { x: i - 1.5, y: 0, z: -3, angle: 0 }, null, 0, 1 / 60); world.scene.add(v.group); return v; }); world.mood('day');
     // Everything that has to be compiled is asked for at once and before the first picture; the graphics card then works on all of it side by side.
     m.step(noInput(0), noInput(1)); p.advance(9, performance.now()); p.draw(1 / 60); world.stadium?.update(0, 0.5, 0); stage.prepare(); await stage.ready();
     for (let i = 0; i < 4; i++) { world.powder.lump(0, 1, 0, 0, 1, 0, 8, 1, 0.1, dyeOf('bruno')); world.powder.puff(0, 1, 0, 0, 1, 0, 1, 1); camera.show(i % 2 ? [-9, 7, 14, 0, 0, -6, 60] : [0, 4, -13, 0, 1, 8, 60]); p.match.step(noInput(0), noInput(1)); p.advance(9, performance.now()); p.draw(1 / 60); world.stadium?.update(1 / 60, 0.5, 0); stage.render(0); await next(); }
     world.mood('night'); stage.render(0); await next(); world.go('yard'); world.mood('dawn'); for (let i = 0; i < 2; i++) { stage.render(0); await next(); } world.go('lake'); world.mood('day');
+    for (const v of all) world.scene.remove(v.group);
+    // Sheets and the panel of the lesson as well: a browser takes its time over the first of each kind.
+    const cover = document.querySelector<HTMLElement>('#load'); if (cover) cover.style.opacity = '0.99'; this.hud(true); this.panel.replaceChildren(h('p', 'soft', '.'), h('div', 'pics', pic('run'), pic('press')), h('p', 'text', '.')); this.panel.classList.add('in'); this.ui.show('cup sheet', [h('div', 'in-sheet', h('h2', '', '.'), h('p', '', '.'))]);
+    for (let i = 0; i < 5; i++) await next(); this.ui.close(); this.panel.classList.remove('in'); this.hud(false); if (cover) cover.style.opacity = '';
     this.leave(); world.clear();
   }
 
