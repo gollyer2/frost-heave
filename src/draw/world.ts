@@ -4,9 +4,11 @@ import { Bank } from './bank.ts';
 import { Guide } from './guide.ts';
 import { MOODS, type MoodName } from './light.ts';
 import { Marks } from './marks.ts';
+import { Stadium, type Parts } from './place.ts';
 import { Powder } from './powder.ts';
-import { Snow } from './snow.ts';
+import { Snow, snowy } from './snow.ts';
 import { QUALITY, type Stage } from './stage.ts';
+import { plate } from './yarn.ts';
 
 /** The place: court, banks, walls, and everything that lies or flies around on it. */
 export class World {
@@ -18,17 +20,36 @@ export class World {
     this.stage = stage; this.scene = stage.scene; this.r = stage.r; this.sun = stage.light.dir;
     this.marks = new Marks(QUALITY[stage.quality].marks); this.snow = new Snow(this.marks, this.sun); this.powder = new Powder(this.sun); this.banks = [new Bank(0, this.sun), new Bank(1, this.sun)];
     this.scene.add(this.snow.mesh, this.banks[0].mesh, this.banks[1].mesh, this.powder.group, this.guide.group);
-    this.rough();
+    this.land();
   }
 
-  /** Plain walls until the built ones are there. */
-  private rough() {
-    const ice = new THREE.MeshStandardMaterial({ color: '#a9dcec', roughness: 0.25, transparent: true, opacity: 0.55 }), wood = new THREE.MeshStandardMaterial({ color: '#7a5637', roughness: 0.8 });
-    for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.5, COURT.half * 2 + 1), ice); w.position.set(s * (COURT.wide + 0.175), 0.75, 0); const t = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, COURT.half * 2 + 1), wood); t.position.set(s * (COURT.wide + 0.175), 1.55, 0); this.scene.add(w, t); }
-    const field = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#e9eef8', roughness: 1 })); field.position.y = -0.03; field.receiveShadow = true; this.scene.add(field);
+  /** The land around: flat where people walk, then hills. */
+  private land() {
+    const g = new THREE.PlaneGeometry(1, 1, 150, 150).rotateX(-Math.PI / 2), p = g.attributes.position, n = (x: number, y: number) => Math.sin(x * 1.3 + Math.sin(y * 0.7) * 1.7) * Math.cos(y * 1.1 + Math.sin(x * 0.9) * 1.3);
+    for (let i = 0; i < p.count; i++) {
+      // Fine near the court, coarse far away.
+      const q = (v: number) => Math.sign(v) * (Math.abs(v * 2) ** 1.7) * 330, x = q(p.getX(i)), z = q(p.getZ(i)), far = Math.max(Math.abs(x) - 15, Math.abs(z) - 19, 0), k = Math.min(1, far / 60);
+      const inside = Math.max(Math.abs(x) - COURT.wide - 0.2, Math.abs(z) - COURT.half - 0.2) < 0;
+      p.setXYZ(i, x, inside ? -0.25 : -0.02 + k * (1.5 + far * 0.05 + n(x * 0.03, z * 0.03) * (1.5 + far * 0.055) + n(x * 0.11, z * 0.11) * 0.9), z);
+    }
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, snowy(new THREE.MeshStandardMaterial({ color: '#eef2fa', roughness: 0.95 }), { uSunDir: { value: this.sun } }, `float far=length(cameraPosition-vW), k1=smoothstep(60.,14.,far), k2=smoothstep(420.,60.,far); vec2 p=vW.xz;
+      vec2 g1=vec2(relief(p*.4+vec2(.1,0.))-relief(p*.4),relief(p*.4+vec2(0.,.1))-relief(p*.4)); vec2 q=p*vec2(.055,.09); vec2 g2=vec2(vn(q+vec2(.06,0.))-vn(q),vn(q+vec2(0.,.06))-vn(q));
+      wn=normalize(wn-vec3(g1.x,0.,g1.y)*1.6*k1-vec3(g2.x,0.,g2.y)*3.2*k2);`, '// land')); m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m);
   }
 
-  mood(m: MoodName) { this.stage.mood(m); const q = MOODS[m]; this.powder.light(new THREE.Color(q.sunCol), q.sunPow, new THREE.Color(q.up), q.fill); }
+  stadium: Stadium | null = null;
+  build(court: Parts, people: Parts) { this.stadium = new Stadium(this, court, people, plate); }
+
+  /** What shiny things mirror: the sky and the snow around. */
+  private mirror() {
+    const s = new THREE.Scene(), g = new THREE.PMREMGenerator(this.r), sky = this.stage.light.sky, p = sky.parent; s.add(sky); const f = new THREE.Mesh(new THREE.CircleGeometry(800, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: MOODS[this.light].low })); f.position.y = -40; s.add(f);
+    const t = g.fromScene(s, 0.01, 0.1, 1000).texture; p?.add(sky); g.dispose();
+    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m && (m.name === 'ice' || m.name === 'glass')) { m.envMap = t; m.envMapIntensity = m.name === 'glass' ? 1.4 : 0.9; m.needsUpdate = true; } });
+  }
+
+  private light: MoodName = 'day';
+  mood(m: MoodName) { this.light = m; this.stage.mood(m); this.mirror(); const q = MOODS[m]; this.powder.light(new THREE.Color(q.sunCol), q.sunPow, new THREE.Color(q.up), q.fill); }
 
   /** Something that has to be drawn into a map, once the figures stand where they belong. */
   later(f: () => void) { this.todo.push(f); }

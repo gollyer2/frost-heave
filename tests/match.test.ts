@@ -22,6 +22,11 @@ test('past the rival into the bank scores half, rounded up', () => {
   }
 });
 
+test('a burst knows which way the ball was going', () => {
+  const hit = find(play(incoming({ value: 4 }).m, 1.2), 'point')!, past = find(play(incoming({ value: 4, from: 0.5, aim: 3 }).m, 1.6), 'point')!;
+  assert.ok(hit.vz > 8, `hit ${hit.vz}`); assert.ok(past.vz > 8, `past ${past.vz}`); assert.ok(past.vx > 1, `past ${past.vx}`);
+});
+
 test('the loser of the rally serves next', () => {
   const { m } = incoming({ to: 0 });
   const log = play(m, 5);

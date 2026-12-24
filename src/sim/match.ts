@@ -15,7 +15,7 @@ export type MatchEvent =
   | { t: 'pass'; side: Side; turn: number; value: number }
   | { t: 'throw'; side: Side; kind: Kind; speed: number; clean: boolean; turn: number; value: number }
   | Of<'wall' | 'bounce', { x: number; y: number; z: number; speed: number }>
-  | { t: 'point'; side: Side; why: Why; points: number; value: number; x: number; y: number; z: number }
+  | { t: 'point'; side: Side; why: Why; points: number; value: number; x: number; y: number; z: number; vx: number; vz: number }
   | { t: 'serve'; side: Side }
   | { t: 'over'; side: Side };
 
@@ -155,7 +155,7 @@ export class Match {
   private point(b: Ball, why: Why, lost: Side): void {
     const by = other(lost), full = why === 'hit' || why === 'buried', points = full ? b.value : Math.ceil(b.value / 2);
     this.score[by] += points;
-    this.events.push({ t: 'point', side: by, why, points, value: b.value, x: b.x, y: b.y, z: b.z });
+    this.events.push({ t: 'point', side: by, why, points, value: b.value, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz });
     b.state = 'gone';
     const a = this.a[lost];
     a.swing = null; a.push = 0;

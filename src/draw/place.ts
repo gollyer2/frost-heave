@@ -1,0 +1,130 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { COURT } from '../sim/tune.ts';
+import type { World } from './world.ts';
+
+export type Parts = Map<string, THREE.Object3D>;
+const loader = new GLTFLoader();
+
+export async function loadParts(url: string, step?: (part: number) => void): Promise<Parts> {
+  const g = await loader.loadAsync(url, (e) => { if (e.lengthComputable) step?.(e.loaded / e.total); }), out: Parts = new Map();
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse((o) => {
+    if (o.name && !out.has(o.name)) out.set(o.name, o);
+    const m = o as THREE.Mesh; if (m.isMesh) for (const t of Object.values(m.material as THREE.MeshStandardMaterial)) if (t instanceof THREE.Texture) t.anisotropy = 8;
+  });
+  return out;
+}
+
+const at = (x: number, y: number, z: number, turn = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(s, s, s));
+
+/** Puts one piece in many places at once. */
+export function many(piece: THREE.Object3D, where: THREE.Matrix4[], own?: (m: THREE.Material) => THREE.Material): THREE.Group {
+  const g = new THREE.Group(), inv = new THREE.Matrix4().copy(piece.matrixWorld).invert();
+  piece.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh) return;
+    const local = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), im = new THREE.InstancedMesh(m.geometry, own ? own(m.material as THREE.Material) : m.material, where.length), q = new THREE.Matrix4();
+    where.forEach((w, i) => im.setMatrixAt(i, q.multiplyMatrices(w, local))); im.frustumCulled = false; im.name = m.name; g.add(im);
+  });
+  return g;
+}
+
+/** Wooden plates with painted numbers that are hung on the board. */
+export class Board {
+  group = new THREE.Group();
+  private plates: { m: THREE.Object3D; mat: THREE.MeshStandardMaterial; now: string; next: string; t: number }[] = [];
+  private paint: (what: string, col: string) => THREE.Texture;
+  private cols: [string, string] = ['#2456c9', '#e8741c'];
+  onPlate: () => void = () => {};
+
+  constructor(parts: Parts, paint: (what: string, col: string, base: HTMLImageElement | ImageBitmap | null) => THREE.Texture) {
+    const board = parts.get('Board')!.clone(); this.group.add(board);
+    for (const n of ['Plate_L10', 'Plate_L1', 'Plate_Value', 'Plate_R10', 'Plate_R1']) {
+      let p = board.getObjectByName(n)!, mat!: THREE.MeshStandardMaterial; if (!p) this.group.add(p = parts.get(n)!.clone());
+      p.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = mat = (m.material as THREE.MeshStandardMaterial).clone(); });
+      this.plates.push({ m: p, mat, now: '?', next: '', t: 1 });
+    }
+    const base = this.plates[0].mat.map?.image as HTMLImageElement | null, done = new Map<string, THREE.Texture>();
+    this.paint = (what, col) => { const k = what + col; if (!done.has(k)) done.set(k, paint(what, col, base)); return done.get(k)!; };
+  }
+  dyes(a: string, b: string) { this.cols = [a, b]; for (const p of this.plates) p.now = '?'; }
+  /** What the board has to show. value 0 leaves the middle empty. */
+  show(l: number, r: number, value: number) {
+    const s = [l >= 10 ? `${Math.floor(l / 10)}` : '', `${l % 10}`, value ? `${value}` : '', r >= 10 ? `${Math.floor(r / 10) }` : '', `${r % 10}`];
+    s.forEach((q, i) => { const p = this.plates[i]; if (p.next !== q || p.now === '?') { p.next = q; if (p.now === '?') { this.hang(i); p.t = 1; } else { p.t = 0; if (i !== 2) this.onPlate(); } } });
+  }
+  private hang(i: number) { const p = this.plates[i]; p.now = p.next; p.mat.map = this.paint(p.now, i < 2 ? this.cols[0] : i > 2 ? this.cols[1] : '#23262e'); p.mat.needsUpdate = true; }
+  update(dt: number) {
+    this.plates.forEach((p, i) => {
+      if (p.t >= 1) return; const was = p.t; p.t = Math.min(1, p.t + dt * (i === 2 ? 5 : 2.4));
+      if (was < 0.35 && p.t >= 0.35) this.hang(i);
+      // Swings up on its hook, comes down with the new number and settles.
+      const u = p.t; p.m.rotation.x = u < 0.35 ? -(u / 0.35) * 1.5 : -1.5 * Math.exp(-(u - 0.35) * 7) * Math.cos((u - 0.35) * 16);
+    });
+  }
+}
+
+/** The people on the stands. */
+export class Crowd {
+  group = new THREE.Group(); private u = { uT: { value: 0 }, uHeat: { value: 0.1 }, uHush: { value: 0 } }; private heat = 0.1; private phase = 0;
+  private a: THREE.InstancedBufferAttribute[] = [];
+
+  constructor(parts: Parts, seats: { m: THREE.Matrix4; side: number }[]) {
+    const kinds = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => parts.get(`Fan_${n}`)!), of: typeof seats[] = kinds.map(() => []); let last = -1;
+    for (const s of seats) { let k = Math.floor(Math.random() * 8); if (k === last) k = (k + 3) % 8; last = k; of[k].push(s); }
+    kinds.forEach((piece, k) => {
+      if (!of[k].length) return;
+      piece.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh) return;
+        const g = m.geometry.clone(), mat = (m.material as THREE.MeshStandardMaterial).clone(), n = of[k].length, extra = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+        g.setAttribute('aSwing', g.attributes.color); g.deleteAttribute('color'); mat.vertexColors = false; g.setAttribute('aWho', extra);
+        const im = new THREE.InstancedMesh(g, mat, n); of[k].forEach((s, i) => { im.setMatrixAt(i, s.m); extra.setXYZW(i, Math.random(), s.side, Math.random(), 0.8 + Math.random() * 0.4); });
+        this.a.push(extra); im.frustumCulled = false; this.group.add(im);
+        mat.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, this.u, this.dye);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSwing,aWho; uniform float uT,uHeat,uHush; varying float vDye; varying float vSide;')
+            .replace('#include <begin_vertex>', `vec3 transformed=position; { float r=aSwing.r, p=aWho.x*6.283, own=clamp(uHeat*1.5-aWho.z*.55,0.,1.); vDye=aSwing.g; vSide=aWho.y;
+              float beat=uT*5.4*aWho.w+p; transformed.y+=(r*.16+.03)*abs(sin(beat))*own; transformed.x+=r*sin(beat*.5)*.13*own+r*sin(uT*.7+p)*.012; transformed.z+=r*(sin(uT*.5+p*2.)*.02-uHush*.05); }`);
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDye; varying float vSide; uniform vec3 uDyeA,uDyeB;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*(vSide<.5?vec3(1.):vSide<1.5?uDyeA:uDyeB)*1.25,vDye);');
+        };
+      });
+    });
+  }
+  private dye = { uDyeA: { value: new THREE.Color('#2456c9') }, uDyeB: { value: new THREE.Color('#e8741c') } };
+  dyes(a: THREE.Color, b: THREE.Color) { this.dye.uDyeA.value.copy(a); this.dye.uDyeB.value.copy(b); }
+  update(dt: number, heat: number, hush: number) { this.heat += (heat - this.heat) * (1 - Math.exp(-dt * 5)); this.phase += dt * (0.55 + this.heat * 1.5); this.u.uT.value = this.phase; this.u.uHeat.value = this.heat; this.u.uHush.value += (hush - this.u.uHush.value) * (1 - Math.exp(-dt * 3)); }
+}
+
+/** The stadium: ice walls, timber stands, lanterns, the board above the far bank. */
+export class Stadium {
+  group = new THREE.Group(); crowd: Crowd; board: Board; pennants: { m: THREE.MeshStandardMaterial; side: number }[] = [];
+  private wave = { uT: { value: 0 } };
+
+  constructor(world: World, court: Parts, people: Parts, paint: ConstructorParameters<typeof Board>[1]) {
+    const add = (o: THREE.Object3D) => { this.group.add(o); return o; }, H = Math.PI / 2, W = COURT.wide;
+    const walls: THREE.Matrix4[] = [], ends: THREE.Matrix4[] = [], stands: THREE.Matrix4[] = [], seats: { m: THREE.Matrix4; side: number }[] = [];
+    for (let k = 0; k < 8; k++) { const z = -8.75 + k * 2.5; walls.push(at(W, 0, z), at(-W, 0, z, Math.PI)); }
+    for (const z of [-10.5, 10.5]) ends.push(at(W, 0, z), at(-W, 0, z, Math.PI));
+    const rows = court.get('Stand')!.userData.rows as { z: number; floor: number }[], off = W + 1.75;
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) {
+      const m = at(s * off, 0, -10 + k * 5, s > 0 ? -H : H); stands.push(m);
+      for (const r of rows) for (let i = 0; i < 7; i++) if (Math.random() < 0.9) { const x = -2.1 + i * 0.7 + (Math.random() - 0.5) * 0.14; seats.push({ m: new THREE.Matrix4().multiplyMatrices(m, at(x, r.floor, r.z, (Math.random() - 0.5) * 0.3, 0.94 + Math.random() * 0.1)), side: Math.random() < 0.42 ? 0 : (Math.random() < 0.72) === (s < 0) ? 1 : 2 }); }
+    }
+    add(many(court.get('IceWall')!, walls)); add(many(court.get('IceEnd')!, ends)); add(many(court.get('Stand')!, stands));
+    // Masts behind the ice, their arms over the first row; between them hang small lanterns.
+    const masts: THREE.Matrix4[] = [], ropes: THREE.Matrix4[] = [], hang = court.get('Mast')!.userData.pennant as number[];
+    for (const s of [-1, 1]) { for (const z of [-11, -1, 9]) masts.push(at(s * (off - 0.62), 0, z, s > 0 ? -H : H)); for (const z of [-6, 4]) ropes.push(at(s * (off - 0.62), 0, z, H)); }
+    const mast = add(many(court.get('Mast')!, masts)); mast.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; }); add(many(court.get('Rope')!, ropes));
+    for (const s of [1, 2]) { const w = masts.filter((_, i) => (i < 3) === (s === 1)).map((m) => new THREE.Matrix4().multiplyMatrices(m, at(hang[0], hang[1], hang[2], H))); add(many(court.get('Pennant')!, w, (m) => { const q = (m as THREE.MeshStandardMaterial).clone(); q.side = THREE.DoubleSide; this.flutter(q); this.pennants.push({ m: q, side: s }); return q; })); }
+    this.crowd = new Crowd(people, seats); add(this.crowd.group);
+    this.board = new Board(court, paint); this.board.group.position.set(0, -0.35, -13.9); this.board.group.scale.setScalar(1.25); add(this.board.group);
+    this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const q = m.material as THREE.MeshStandardMaterial; if (q.name === 'glow') { q.emissive.set('#ffb765'); q.emissiveIntensity = 2.2; } if (q.name === 'ice') { q.envMapIntensity = 1; m.renderOrder = 1; } } });
+    world.scene.add(this.group);
+  }
+
+  private flutter(q: THREE.MeshStandardMaterial) { q.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.wave); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', 'vec3 transformed=position; { float k=clamp(-position.y/1.4,0.,1.), ph=instanceMatrix[3].z*1.7; transformed.z+=k*(sin(uT*2.1+ph-position.y*3.)*.09+sin(uT*3.7+ph*2.+position.x*5.)*.03); }'); }; }
+
+  dyes(a: THREE.Color, b: THREE.Color) { this.crowd.dyes(a, b); this.board.dyes('#' + a.getHexString(), '#' + b.getHexString()); for (const p of this.pennants) p.m.color.copy(p.side === 1 ? a : b); }
+  update(dt: number, heat: number, hush: number) { this.wave.uT.value += dt; this.crowd.update(dt, heat, hush); this.board.update(dt); }
+}

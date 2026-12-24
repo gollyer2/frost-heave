@@ -132,7 +132,7 @@ export class Play {
   }
 
   private burst(e: Extract<MatchEvent, { t: 'point' }>) {
-    const m = this.match, { marks, powder, banks } = this.world, by = this.players[e.side], r = radius(e.value), b = m.balls.find((q) => Math.abs(q.x - e.x) < 1e-6 && Math.abs(q.z - e.z) < 1e-6), vx = b?.vx ?? 0, vz = b?.vz ?? 0;
+    const m = this.match, { marks, powder, banks } = this.world, by = this.players[e.side], r = radius(e.value), { vx, vz } = e;
     const lost = m.a[e.side === 0 ? 1 : 0], n = 26 + e.value * 9;
     powder.lump(e.x, e.y, e.z, vx * 0.22, 1.9, vz * (e.why === 'past' ? -0.12 : 0.2), n, 3.1, 0.05 + r * 0.12, by.dye, 0.5);
     for (let k = 0; k < 3 + e.value * 0.5; k++) powder.puff(e.x + (Math.random() - 0.5) * r * 2, Math.max(0.2, e.y - 0.35) + (Math.random() - 0.5) * r, e.z, vx * 0.12 + (Math.random() - 0.5) * 2, 0.4, vz * 0.1 + (Math.random() - 0.5) * 2, 0.35 + r * 0.9, 0.5, 0.55);
@@ -158,7 +158,7 @@ export class Play {
       this.v.copy(o ?? q).lerp(q, k);
       if (b.state === 'fly') { const r = radius(b.value); if (b.kind === 'skim' || b.bounces) v.spin.set(b.vz / r, 0, -b.vx / r); else v.spin.set(b.vz * 0.35, b.kind === 'curve' ? b.bendX * 0.9 * ahead(b.by) : 2, -b.vx * 0.35); }
       else if (b.state === 'held' && m.a[b.by].swing) v.spin.set(0, -(TAU / 0.6) * m.a[b.by].swing!.way * (right(b.by) * ahead(b.by) > 0 ? 1 : -1) * -1, 0); else v.spin.set(b.state === 'pack' ? 3 : 0, b.state === 'pack' ? 2 : 0, 0);
-      v.update(this.v.x, this.v.y, this.v.z, dt);
+      v.update(this.v.x, this.v.y, this.v.z, dt); v.streak.update(v.mesh.position, v.mesh.scale.x, b.state === 'fly', this.players[b.by].dye, this.camera.cam.position, dt);
       if (b.state === 'held' || b.state === 'pack') { at[b.by] = v.mesh.position; size[b.by] = v.mesh.scale.x; }
     }
     for (const s of [0, 1] as const) this.players[s].figure.update(m.a[s], this.poses[s], at[s], size[s], dt);

@@ -17,7 +17,7 @@ await page.waitForFunction(() => window.fh?.play, null, { timeout: 60000 });
 const out = await page.evaluate(async ({ code }) => {
   const fh = window.fh, pics = [], log = []; let T = 0;
   const canvas = document.querySelector('canvas'), seen = []; const was = fh.play.onEvent; fh.play.onEvent = (e, m) => { seen.push({ ...e, at: m.t }); was(e, m); };
-  const draw = (dt) => { T += dt; fh.play.draw(dt); fh.stage.render(T); };
+  const draw = (dt) => { T += dt; fh.play.draw(dt); const m = fh.play.match, s = fh.world.stadium; if (s) { s.update(dt, fh.sound.heat, 0); s.board.show(m.score[0], m.score[1], m.balls.reduce((q, b) => Math.max(q, b.value), 0)); } fh.stage.render(T); };
   const go = (s) => { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) { fh.play.advance((s / n) * 1000, 0); fh.play.t = fh.play.t; draw(s / n); } };
   const until = (t, side, max = 40) => { const from = seen.length; for (let i = 0; i < max * 60; i++) { go(1 / 60); const e = seen.slice(from).find((q) => q.t === t && (side === undefined || q.side === side)); if (e) return e; } return null; };
   const look = (label = '') => { fh.play.draw(0); fh.stage.render(T); const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0); if (label) { g.font = `600 ${Math.round(c.height / 20)}px sans-serif`; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeText(label, 8, c.height / 18); g.fillText(label, 8, c.height / 18); } pics.push(c); };
