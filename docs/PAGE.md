@@ -46,7 +46,7 @@ The game teaches all of this while you play. If it is too fast, there is a slowe
 
 ### What is in it
 
-A lesson behind the house, four rivals who each play their own way, a final by lantern light, one last ball, and a rally without points for as long as you two can keep it up.
+A lesson behind the house, four rivals who each play their own way, a final by lantern light, one last ball, and a rally without points for as long as you two can keep it up. The ball that decides a match is shown once more, slowly and from the side.
 
 Runs in Chrome, Edge and Firefox on a computer with a mouse. Sound recommended: you can hear when the ball comes round.
 

@@ -54,7 +54,7 @@ export class App {
   ui = new Ui(); save = load(); sound: MatchSound; title: Title; winters: Winters; play: Play | null = null; stop: Stop = TOUR[0];
   where: 'title' | 'winters' | 'cup' | 'lesson' | 'intro' | 'match' | 'after' | 'home' | 'rally' = 'title'; private lesson: Lesson | null = null;
   private k: Kit; private last = 0; private t = 0; private hush = 0; private slow = 1;
-  private shout = h('div', 'shout'); private under = h('div', 'under'); private mark = h('div', 'mark', this.shout, this.under); private spots: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
+  private shout = h('div', 'shout'); private under = h('div', 'under'); private mark = h('div', 'mark', this.shout, this.under); private spots: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private splashes = 0; private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
   /** Something that goes on in every picture of a planned scene. */
   private each: ((dt: number) => void) | null = null; /** The last ball of a match, once more. */ private film: { g: Again; t: number; end: () => void } | null = null; private served = 0; private todo: { at: number; f: () => void }[] = [];
   private rally = 0; private count = blank(); /** Matches lost to the same rival, one after the other. */ private lost = 0; /** How the last point was won. */ private why: Why = 'hit'; private missed = -9; private sets: [number, number] = [0, 0];
@@ -231,7 +231,7 @@ export class App {
     // The camera turns round to show you in your own bank. There it stands beside you.
     this.spots[0].set(own + (own > 0 ? -2.05 : 2.05), 1.75, COURT.half);
     shout.style.setProperty('--long', `${long}s`); shout.replaceChildren(...(number ? [dyed(number, NUMBER(who))] : [])); shout.classList.remove('in'); void shout.offsetWidth; shout.classList.add('in');
-    under.textContent = words; under.style.color = DYES[who]; under.classList.add('in'); this.then(long - 0.15, () => under.classList.remove('in'));
+    under.textContent = words; under.style.color = DYES[who]; under.classList.add('in'); const n = ++this.splashes; this.then(long - 0.15, () => { if (n === this.splashes) under.classList.remove('in'); }); this.then(long, () => { if (n === this.splashes) shout.classList.remove('in'); });
   }
   /** They stay where they are when the camera moves on. */
   private place(cam: THREE.Camera) {

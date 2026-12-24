@@ -11,29 +11,35 @@ const DUEL = async ({ who, seed, wit = 0.4, hand }) => {
   const { Rival } = await import('/src/ai/rival.ts'), { STYLES } = await import('/src/ai/styles.ts'), { TOUR } = await import('/src/game/tour.ts'), app = fh.app; app.toCup(TOUR.find((s) => s.who === who)); await run(2); app.begin(); await run(0.6); if (app.where === 'lesson') app.skip(); await run(0.4); if (app.where !== 'match') app.go(); await run(1.5);
   const p = fh.play; p.players[1].brain = new Rival(1, STYLES[who], seed + 50); p.players[0].brain = new Rival(0, { ...STYLES.oda, wit, ...(hand ? { hand, see: 0.34 } : {}), powers: undefined }, seed); p.controls = null; window.seen = []; const was = p.onEvent; p.onEvent = (e, m) => { window.seen.push({ ...e, at: m.t }); was(e, m); };
 };
+// Nothing is being announced, and there is one ball.
+const CLEAN = '(m) => m.balls.length === 1 && !fh.app.shout.classList.contains("in") && !fh.app.under.classList.contains("in") && m.phase === "rally"';
+// The match goes to nine points, and its last ball is shown again. Stops so many seconds after the start of the replay, or after the moment it strikes.
+const AGAIN = async ({ hit, after, bare }) => {
+  fh.play.match.target = 9; for (let i = 0; i < 9000 && !fh.app.film; i++) { await run(1 / 60); if (fh.app.ui.open) return 'NO REPLAY ' + fh.play.match.score.join(' : '); }
+  const g = fh.app.film.g; if (hit) for (let i = 0; i < 900 && g.n < g.reel.struck - 6; i++) await run(1 / 60); if (bare) fh.app.hint.style.visibility = 'hidden'; if (after) await run(after);
+  return `${fh.play.match.score.join(' : ')}, ${JSON.stringify(seen.filter((e) => e.t === 'point').pop())}, thrown at ${g.reel.thrown}, struck at ${g.reel.struck}, now at ${g.n}, ends at ${g.end}`;
+};
 const SHOTS = {
   cover: { size: [1260, 1000], save: SAVE(), async play() {
     document.querySelector('#ui').style.visibility = 'hidden'; await run(2.45); const { BallView } = await import('/src/draw/ball.ts'), { dyeOf } = await import('/src/draw/dyes.ts'), THREE = fh.stage.cam.constructor, w = fh.world, cam = fh.stage.cam;
     const b = new BallView(w.sun), dyes = [dyeOf('you'), dyeOf('oda')]; w.scene.add(b.group); b.group.visible = true; b.fresh(); b.set(9, [0, 1, 0, 1, 0, 1, 0, 1, 0], dyes); for (let i = 0; i < 90; i++) b.update(1.05, 0.53, 6.4, 1 / 60); b.mesh.quaternion.set(0.35, 0.5, 0.2, 0.76).normalize(); b.update(1.05, 0.53, 6.4, 0);
-    fh.camera.mode = 'free'; cam.position.set(-0.05, 1.35, 1.9); cam.fov = 38; cam.updateProjectionMatrix(); cam.lookAt(-0.05, 1.28, 10); cam.updateMatrixWorld();
+    fh.camera.mode = 'free'; cam.position.set(-0.05, 1.84, 1.9); cam.fov = 38; cam.updateProjectionMatrix(); cam.lookAt(-0.05, 1.23, 10); cam.updateMatrixWorld(); // High enough for the ball to lie under the letters.
   } },
   // A heavy ball comes at you, as you see it when you play.
-  1: { save: SAVE({ heaviest: 7 }), duel: { who: 'bruno', seed: 5 }, async play() { return until((m) => m.score[0] + m.score[1] >= 7 && Math.min(...m.score) > 1 && m.balls.some((b) => b.state === 'fly' && b.by === 1 && b.value >= 6 && b.z > -1.5 && b.z < 0.4)); } },
-  // The rival goes into the bank.
-  2: { save: SAVE({ won: WON('bruno', 'sanna'), power: 'time' }), duel: { who: 'pim', seed: 8 }, async play() { const r = await until(() => seen.some((e) => e.t === 'point' && e.side === 0 && e.why === 'hit' && e.points >= 5 && e.at > 12)); await run(0.45); return r; } },
+  1: { save: SAVE({ heaviest: 7 }), duel: { who: 'bruno', seed: 5 }, arg: +(process.env.AT ?? 0.6), async play(after) { const r = await until((m) => m.score[0] + m.score[1] >= 7 && Math.min(...m.score) > 1 && m.balls.some((b) => b.state === 'fly' && b.by === 1 && b.value >= 6 && b.z > -1.5 && b.z < 0.4)); await run(after); return r; } },
+  // The rival is thrown back, as the replay shows it.
+  2: { save: SAVE({ won: WON('bruno', 'sanna'), power: 'time' }), duel: { who: 'pim', seed: 30, wit: 0.6 }, play: AGAIN, arg: { hit: true, after: 0.78, bare: true } },
   // The final: your own ball in the swing, the northern lights over it.
-  3: { save: SAVE({ won: WON('bruno', 'sanna', 'pim', 'magnus'), power: 'crystal' }), duel: { who: 'oda', seed: 3 }, async play() {
-    const r = await until((m) => { const b = m.held(0); return b && b.state === 'held' && b.value >= 7 && Math.sin(b.angle ?? m.a[0].angle ?? 0) !== 9; });
-    const a = fh.play.match.a[0], cam = fh.stage.cam; fh.camera.mode = 'free'; cam.position.set(a.x + 1.5, 0.75, a.z + 3.6); cam.fov = 56; cam.updateProjectionMatrix(); cam.lookAt(a.x * 0.6 - 0.2, 2.5, -8); cam.updateMatrixWorld(); return r;
+  3: { save: SAVE({ won: WON('bruno', 'sanna', 'pim', 'magnus'), power: 'crystal' }), duel: { who: 'oda', seed: 22 }, async play() {
+    const r = await until((m) => { const b = m.held(0); return clean(m) && b && b.state === 'held' && b.value >= 6 && Math.min(...m.score) > 1; }); fh.camera.mode = 'free';
+    const a = fh.play.match.a[0], cam = fh.stage.cam; fh.camera.mode = 'free'; cam.position.set(a.x + 1.5, 0.75, a.z + 3.6); cam.fov = 56; cam.updateProjectionMatrix(); cam.lookAt(a.x * 0.6 - 0.2, 2.5, -8); cam.updateMatrixWorld(); await run(0.5); return r;
   } },
-  // Not for the page: the last ball of a match once more, from the moment the snow has blown over the picture.
-  again: { only: true, save: SAVE({ won: WON('bruno') }), duel: { who: process.env.WHO ?? 'sanna', seed: 21, wit: +(process.env.WIT ?? 0.4), hand: +(process.env.HAND ?? 0) }, async play() { fh.play.match.target = 9; for (let i = 0; i < 9000 && !fh.app.film; i++) { await run(1 / 60); if (fh.app.ui.open) return 'NO FILM ' + fh.play.match.score.join(' : '); } const g = fh.app.film.g; return `${fh.play.match.score.join(' : ')}, ${JSON.stringify(seen.filter((e) => e.t === 'point').pop())}, thrown at ${g.reel.thrown}, struck at ${g.reel.struck}, starts at ${g.n}, ends at ${g.end}`; } },
+  // Not for the page: the last ball of a match once more, from the moment the snow has blown over the picture. HIT=1: from just before it strikes.
+  again: { only: true, save: SAVE({ won: WON('bruno') }), duel: { who: process.env.WHO ?? 'sanna', seed: 21, wit: +(process.env.WIT ?? 0.4), hand: +(process.env.HAND ?? 0) }, play: AGAIN, arg: { hit: !!process.env.HIT, after: 0 } },
   // Every winter since you could walk.
   4: { save: SAVE({ learned: [] }), async play() { fh.app.first(); await run(8.6); } },
-  // A ball of clear ice on its way, against the ferryman.
-  5: { save: SAVE({ won: WON('bruno', 'sanna', 'pim'), power: 'echo' }), duel: { who: 'magnus', seed: 4 }, async play() {
-    fh.play.match.a[1].perfects = 3; return until((m) => m.balls.some((b) => b.state === 'fly' && b.by === 1 && b.power === 'crystal' && b.z > 1 && b.z < 2.5));
-  } },
+  // The ferryman swings a ball of clear ice.
+  5: { save: SAVE({ won: WON('bruno', 'sanna', 'pim'), power: 'echo' }), duel: { who: 'magnus', seed: 21, hand: 0.11 }, play: AGAIN, arg: { hit: false, after: +(process.env.AT ?? 0.44), bare: true } },
 };
 const want = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SHOTS).filter((n) => !SHOTS[n].only);
 const base = join(process.env.LOCALAPPDATA, 'ms-playwright'), rev = readdirSync(base).filter((n) => /^chromium-\d+$/.test(n)).sort().pop(); mkdirSync('page', { recursive: true });
@@ -45,7 +51,7 @@ for (const name of want) {
   await page.evaluate(() => { document.querySelector('#load')?.remove(); window.T = 1000; window.run = async (s) => { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) { window.T += 1000 / 60; fh.app.frame(window.T); if (i % 30 === 29) await new Promise((f) => setTimeout(f)); } };
     // Plays on until that is so, at most two minutes.
     window.until = async (is) => { for (let i = 0; i < 7200; i++) { await run(1 / 60); if (fh.app.where === 'after' && fh.play.match.t > 9 && !fh.app.shout.classList.contains('in')) return 'OVER'; if (is(fh.play.match)) return `after ${(i / 60).toFixed(1)} s, ${fh.play.match.score.join(' : ')}, ball ${Math.max(0, ...fh.play.match.balls.map((b) => b.value))}`; } return 'NEVER'; }; });
-  if (s.duel) await page.evaluate(DUEL, { ...s.duel, seed: +(process.env.SEED ?? s.duel.seed) }); const said = await page.evaluate(s.play, s.arg); if (said) console.log(name, said);
+  await page.evaluate((c) => { window.clean = eval(c); }, CLEAN); if (s.duel) await page.evaluate(DUEL, { ...s.duel, seed: +(process.env.SEED ?? s.duel.seed) }); const said = await page.evaluate(s.play, s.arg); if (said) console.log(name, said);
   if (process.env.SCAN) {
     if (process.env.SKIP) await page.evaluate((s) => run(s), +process.env.SKIP); const pics = []; for (let i = 0; i < +process.env.SCAN; i++) { if (i) await page.evaluate((e) => run(e), +(process.env.EVERY ?? 0.1)); await page.waitForTimeout(120); await page.evaluate(() => fh.app.frame(window.T)); pics.push((await page.screenshot({ type: 'jpeg', quality: 88 })).toString('base64')); }
     const sheet = await page.evaluate(async (pics) => { const im = await Promise.all(pics.map(async (b) => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + b; await i.decode(); return i; })), W = 860, H = Math.round((W * im[0].height) / im[0].width), c = document.createElement('canvas'); c.width = W * 3; c.height = H * Math.ceil(im.length / 3); const g = c.getContext('2d'); im.forEach((i, k) => { g.drawImage(i, (k % 3) * W, Math.floor(k / 3) * H, W, H); g.font = '600 22px sans-serif'; g.fillStyle = '#c2185b'; g.fillText(String(k), (k % 3) * W + 8, Math.floor(k / 3) * H + 24); }); return c.toDataURL('image/jpeg', 0.9); }, pics);

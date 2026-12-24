@@ -120,6 +120,7 @@ There are no strength upgrades. Everyone has the same body and the same numbers,
 - **The whoosh came too early in the slower game.** It tells you when to let go, but it was started as if time ran at full speed: 0.13 s early at 70 %, and only there, where people need it most. Now a test measures it at every speed.
 - **A ball swung beside the ice went through the ice.** Whoever swings one there now steps aside, as you would.
 - **The replay of the last ball is no film.** The same presses give the same match, so the rules simply play that exchange again, on the snow as it was before, for two cameras that are not allowed to help you while you play.
+- **The points covered the best moment.** “+5” stood in the middle of the picture, exactly where somebody was flying into the snowbank. It is splashed on the free side of that bank now, like the dye, and beside you when the camera turns round to show you in your own.
 - **Lanterns are numbers in a list, not lights of the scene.** That way day, dawn and night share one set of shaders. Together with some smaller changes this shortened the first start in Firefox from 14.6 to 8.5 seconds.
 
 **Balance, measured** with a test player of ordinary human limits (sees 0.25 s late, misses the moment by about 0.055 s), 1,000 matches to 15 each, always carrying the special snowball you would have by then:
