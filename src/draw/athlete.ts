@@ -66,6 +66,7 @@ export class AthleteView implements Figure {
       let top: THREE.Object3D = m; while (top.parent && !names.includes(top.name)) top = top.parent;
       if (!keep.has(top.name)) { drop.push(m); return; }
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; const q = (m.material as THREE.MeshStandardMaterial).clone(); m.material = q;
+      if (top.name === o.extra) q.side = THREE.DoubleSide; // The shawl is cloth: under a raised arm you see its inner side.
       if (q.name === 'dye') q.color.copy(dye).lerp(new THREE.Color('#ffffff'), 0.04); if (q.name === 'glass') q.envMapIntensity = 1.3;
       const k = m.morphTargetDictionary; if (k && m.morphTargetInfluences) for (const s of ['stout', 'slight'] as const) if (k[s] !== undefined) m.morphTargetInfluences[k[s]] = o[s] ?? 0;
     });
