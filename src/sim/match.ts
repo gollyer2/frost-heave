@@ -11,7 +11,7 @@ type Of<K extends string, O> = K extends string ? { t: K } & O : never;
 export type MatchEvent =
   | Of<'pack' | 'layer' | 'miss' | 'slide' | 'jump' | 'land' | 'climb', { side: Side; value?: number }>
   | { t: 'fall'; side: Side; x: number; y: number; z: number; speed: number }
-  | { t: 'catch'; side: Side; perfect: boolean; slip: boolean; value: number; off: number }
+  | { t: 'catch'; side: Side; perfect: boolean; slip: boolean; slid: boolean; value: number; off: number }
   | { t: 'pass'; side: Side; turn: number; value: number }
   | { t: 'throw'; side: Side; kind: Kind; speed: number; clean: boolean; turn: number; value: number }
   | Of<'wall' | 'bounce' | 'glass', { x: number; y: number; z: number; speed: number }>
@@ -173,7 +173,7 @@ export class Match {
 
   private catch(a: Athlete, b: Ball, off: number): void {
     if (b.echo) return this.merge(a, b, off);
-    const { front } = seen(a, b), slip = off > 0 && isSliding(a) && front < 0 && b.dir !== ahead(a.side);
+    const { front } = seen(a, b), slid = isSliding(a), slip = off > 0 && slid && front < 0 && b.dir !== ahead(a.side);
     const perfect = slip || Math.abs(off) <= CATCH.perfect + 1e-9, came = b.value;
     if (b.value < POINTS.most) { b.value++; b.bands.push(a.side); }
     if (!perfect) b.power = null; // only a perfect catch keeps the power in
@@ -182,7 +182,7 @@ export class Match {
     if (perfect) this.perfect(a);
     else { a.push = pushOf(came); a.pushT = 0; a.pushAll = pushTime(came); a.vx *= 0.3; a.vz = 0; if (isSliding(a)) a.slide = -1; }
     this.to(a, 'hold');
-    this.events.push({ t: 'catch', side: a.side, perfect, slip, value: b.value, off });
+    this.events.push({ t: 'catch', side: a.side, perfect, slip, slid, value: b.value, off });
   }
 
   private flight(b: Ball): void {

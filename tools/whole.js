@@ -18,6 +18,8 @@ function pupil() {
     if (k?.spots) { const s = k.spots[L.n] ?? [0, 5], a = m.a[0], i = noInput(0), d = Math.hypot(s[0] - a.x, s[1] - a.z); if (d > 0.1) { i.mx = (s[0] - a.x) / d; i.mz = (s[1] - a.z) / d; } return i; }
     if (m.phase === 'serve' && m.server === 0) { const i = noInput(0), a = m.a[0]; if (a.hands === 'free' && m.phaseT > 0.5) i.press = i.down = true; else if (a.hands === 'pack') i.down = a.handsT < 1.1; i.ax = m.a[1].x > 0 ? -3.4 : 3.4; i.az = -7; return i; }
     if (k?.drill.gives?.value === 8 && m.balls.some((b) => b.state === 'fly' && b.by === 1)) { const i = noInput(0); i.mx = 1; return i; }
+    // Waits until it is too far to run, and slides.
+    const far = k?.drill.gives?.away && m.balls.find((b) => b.state === 'fly' && b.by === 1); if (far) { const i = noInput(0), a = m.a[0], eta = (a.z - 0.6 - far.z) / Math.max(1, far.vz), dx = far.x + far.vx * eta - a.x; i.down = true; if (eta < 0.42) { i.mx = Math.sign(dx); i.slide = Math.abs(dx) > 1.2; } return i; }
     const i = free(m); if (k?.charged) i.special = m.held(0)?.state === 'held' && !m.held(0).power; return i;
   } };
 }
@@ -37,7 +39,7 @@ const watch = (t) => {
   if (fh.play?.still) { button(false); button(true); }
   // Menus: the entry the game proposes, half a second after it has appeared; the slower game if it is offered.
   const all = [...document.querySelectorAll('.screen:not(.out) nav button:not([disabled])')], text = all.map((b) => b.innerText.replace(/\s+/g, ' ').trim()).join(' | ');
-  if (text !== seenMenu) { seenMenu = text; menuAt = t; if (text && a.where === 'after') setTimeout(() => (snap = `after_${a.stop.name}`), 1300); } else if (text && !fh.controls.live && t - menuAt > 1900) { menuAt = t + 3000; const i = all.findIndex((b) => /slower/.test(b.innerText)); say(`menu: ${text}${i > 0 ? '  -> slower' : ''}`); if (i > 0) for (let k = 0; k < i; k++) tap('ArrowDown'); tap('Enter'); }
+  if (text !== seenMenu) { seenMenu = text; menuAt = t; if (text && a.where === 'after') setTimeout(() => (snap = `after_${a.stop.name}`), 1300); } else if (text && !fh.controls.live && t - menuAt > 1900) { menuAt = t + 3000; const i = all.findIndex((b) => /easier|slower/.test(b.innerText)); say(`menu: ${text}${i > 0 ? '  -> with help' : ''}`); if (i > 0) for (let k = 0; k < i; k++) tap('ArrowDown'); tap('Enter'); }
   if (!done) requestAnimationFrame(watch);
 };
 addEventListener('error', (e) => say(`ERROR ${e.message}`)); addEventListener('unhandledrejection', (e) => say(`ERROR ${e.reason}`));

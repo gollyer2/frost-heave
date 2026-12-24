@@ -6,9 +6,9 @@ import type { Power } from '../src/sim/ball.ts';
 import { Match } from '../src/sim/match.ts';
 
 /** A person of middling skill: sees 0.28 s late, lets a ball through now and then, throws a bit of everything. */
-export const PERSON: Style = { see: 0.28, hand: 0.06, fumble: 0.09, legs: 1, dive: 0.2, turns: [0.75, 0.2, 0.05], body: { drive: 0.6, curve: 0.18, skim: 0.09, lob: 0.06, smash: 0.07 }, depth: 5.5, slip: 0.02, letGo: 0.1, atBody: 0.35, wide: 0.8, pack: [0.4, 0.3, 0.3], wit: 0.35 };
+export const PERSON: Style = { see: 0.28, hand: 0.06, fumble: 0.09, legs: 1, dive: 0.2, turns: [0.75, 0.2, 0.05], body: { drive: 0.6, curve: 0.18, skim: 0.09, lob: 0.06, smash: 0.07 }, depth: 5.5, slip: 0.02, letGo: 0.1, attack: 0.65, pack: [0.4, 0.3, 0.3], wit: 0.35 };
 /** Somebody who plays for the first time: reads late, runs late, aims at the rival as often as past them, and only throws straight. */
-export const BEGINNER: Style = { ...PERSON, see: 0.36, hand: 0.09, fumble: 0.17, legs: 0.9, dive: 0, turns: [0.8, 0.18, 0.02], body: { drive: 0.92, curve: 0.03, skim: 0.01, lob: 0.03, smash: 0.01 }, slip: 0, letGo: 0.2, atBody: 0.5, wide: 0.7, pack: [0.7, 0.2, 0.1], wit: 0 };
+export const BEGINNER: Style = { ...PERSON, see: 0.36, hand: 0.09, fumble: 0.17, legs: 0.9, dive: 0, turns: [0.8, 0.18, 0.02], body: { drive: 0.92, curve: 0.03, skim: 0.01, lob: 0.03, smash: 0.01 }, slip: 0, letGo: 0.2, attack: 0.5, pack: [0.7, 0.2, 0.1], wit: 0 };
 
 export function bouts(a: Style, b: Style, n: number, seed = 1, own: Power[] = []) {
   const r = { powers: {} as Record<string, number>, wins: 0, time: 0, rallies: 0, catches: 0, perfect: 0, slips: 0, best: 0, why: {} as Record<string, number>, kinds: {} as Record<string, number>, out: {} as Record<string, number>, lengths: [] as number[], endless: 0, points: [0, 0], left: 0 };

@@ -81,6 +81,8 @@ const EDGE = 0.1; // the slide starts faster than it ends
 const START = (2 * SLIDE.way) / (SLIDE.time * (1 + EDGE + 0.4));
 
 export const inAir = (a: Athlete) => a.y > 0 || a.vy > 0;
+/** How far a slide has taken you after so many seconds. */
+export const slideWay = (t: number) => { const u = Math.min(t, SLIDE.time); return START * u * (1 - ((1 - EDGE - 0.4) * u) / (2 * SLIDE.time)) + 3.2 * clamp(t - SLIDE.time, 0, SLIDE.up); };
 export const isSliding = (a: Athlete) => a.slide >= 0;
 
 /** Seconds of free movement: run, slide, jump. Nobody leaves their half. */

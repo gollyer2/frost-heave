@@ -51,7 +51,8 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 .cup nav { gap: calc(var(--u) * 0.15); align-self: stretch; }
 .cup button.who { display: grid; grid-template-columns: 1fr auto; align-items: baseline; width: 100%; font-size: calc(var(--u) * 2.25); }
 .cup button.who small { font-size: calc(var(--u) * 1.5); }
-.cup .about { min-height: calc(var(--u) * 11); }
+.cup .about { min-height: calc(var(--u) * 11); flex: none; }
+#ui .cup .about p { text-wrap: pretty; }
 .cup .about b { color: var(--them); }
 
 /* During a match */

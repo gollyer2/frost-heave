@@ -5,10 +5,13 @@ import { forecast, type Spot } from '../sim/forecast.ts';
 import type { Match } from '../sim/match.ts';
 import { Rng } from '../sim/rng.ts';
 import { seen, turnOf } from '../sim/swing.ts';
-import { BODY, CATCH, COURT, JUMP, PACK, POWER, PUSH, RUN, SLIDE, radius } from '../sim/tune.ts';
+import { BODY, CATCH, COURT, JUMP, PACK, POWER, PUSH, RUN, SLIDE, pushOf, radius } from '../sim/tune.ts';
+import { Memory, third } from './memory.ts';
 import type { Style } from './styles.ts';
 
 const EDGE = COURT.wide - 0.4;
+/** How far they step to the side where they expect the next ball, and how far to the other one to leave a gap on purpose. */
+const LEAN = 1.6, GAP = 1.2;
 
 type Stance = 'stand' | 'slide' | 'air';
 
@@ -39,6 +42,13 @@ export class Rival {
   private arm = 0; // when to turn the ball special, 0 not at all
   private echo: { ball: Ball; keep: boolean } | null = null;
   private drift = 0; private driftT = 0;
+  private bait = 1; // the side they stand on when they leave a gap
+  /** Where the other one's balls went. */
+  memory = new Memory();
+  /** How wrong they were about this ball: 1 on the wrong foot, 0 no idea, -1 knew it all along. */
+  private wrong = 0;
+  /** How many throws they have seen, and of how many they knew where they would go. */
+  saw = 0; knew = 0;
   /** What the other one likes to throw, counted. */
   habits: Record<Kind, number> = { drive: 0, curve: 0, skim: 0, lob: 0, smash: 0 };
 
@@ -51,9 +61,13 @@ export class Rival {
         const total = Object.values(this.habits).reduce((q, v) => q + v, 0);
         const known = total > 4 ? this.habits[e.kind] / total : 0.2;
         this.habits[e.kind]++;
-        // Whoever counts your throws sees the usual one sooner.
-        this.readAt = m.t + st.see * this.rng.between(0.85, 1.2) * (1 - st.wit * 0.55 * clamp((known - 0.3) / 0.5, 0, 1));
         this.ball = m.balls.find((b) => b.by !== s && b.state === 'fly') ?? null; this.plan = null; this.lost = false; this.echo = null;
+        // Whoever remembers your throws sees the usual one sooner, and is on the wrong foot when you do something else.
+        // If everything goes next to the ice, whichever side, that is half of what there is to know.
+        const x = this.ball ? this.lands(this.ball) : 0, g = this.memory.next(a.x), sure = st.wit * g.sure, right = g.to === third(x), edge = third(x) ? st.wit * this.memory.edge : 0; this.wrong = right ? -Math.max(sure, 0.7 * edge) : sure * (1 - edge) - 0.7 * edge;
+        this.saw++; if (right && g.sure > 0.35) this.knew++;
+        const sooner = Math.max(0.55 * st.wit * clamp((known - 0.3) / 0.5, 0, 1), right ? 0.75 * sure : 0, 0.45 * edge);
+        this.readAt = m.t + st.see * this.rng.between(0.85, 1.2) * (1 - sooner) * (right ? 1 : 1 + 0.6 * sure) * (1 - 0.12 * this.mood(m)); this.memory.saw(x, a.x); this.bait = this.rng.chance(0.5) ? 1 : -1;
       } else if (e.t === 'glass') { this.ball = m.balls.find((b) => b.power === 'crystal' && b.state === 'fly') ?? this.ball; this.plan = null; this.lost = false; this.readAt = m.t + st.see * 0.6; }
       else if (e.t === 'point' || e.t === 'serve' || e.t === 'shatter') { this.echo = null; this.ball = null; this.plan = null; this.toss = null; this.wait = 0; }
       else if (e.t === 'catch' && e.side === s) { this.toss = null; this.plan = null; }
@@ -88,10 +102,18 @@ export class Rival {
     return this.done(i, false);
   }
 
+  /** Behind they pull themselves together, in front they get careless: from -1 to 1. */
+  private mood(m: Match): number { return clamp((m.score[other(this.side)] - m.score[this.side]) / 8, -1, 1); }
+
+  /** Where a ball that has just left comes past them. */
+  private lands(b: Ball): number { const f = ahead(this.side), way = forecast(b); return (way.find((q) => -q.z * f > 5.2) ?? way.at(-1))?.x ?? b.x; }
+
   private home(m: Match, i: Input) {
     const s = this.side, a = m.a[s];
-    if (m.t > this.driftT) { this.driftT = m.t + this.rng.between(0.4, 1.1); this.drift = this.rng.bell(0.5) + clamp(m.a[other(s)].x * 0.2, -0.8, 0.8); }
-    this.runTo(i, a, this.drift, -ahead(s) * this.style.depth);
+    if (m.t > this.driftT) { this.driftT = m.t + this.rng.between(0.4, 1.1); this.drift = this.rng.bell(0.45) + clamp(m.a[other(s)].x * 0.1, -0.4, 0.4); }
+    // Whoever always throws into the gap gets one, on purpose. Otherwise a step to where the next one will come from habit. You can see both, and throw to the other side.
+    const g = this.memory.next(a.x), trap = this.style.wit * this.memory.open, sure = this.style.wit * g.sure, gap = g.bet === 'open' || trap >= sure;
+    this.runTo(i, a, gap ? this.drift * (1 - trap) + this.bait * GAP * Math.min(1, 1.5 * trap) : this.drift * (1 - sure) + g.to * LEAN * sure, -ahead(s) * this.style.depth);
   }
 
   private done(i: Input, down: boolean): Input {
@@ -153,7 +175,7 @@ export class Rival {
   private think(m: Match, b: Ball): Plan | null {
     const a = m.a[this.side], f = ahead(this.side), st = this.style, r = radius(b.value), gate = BODY.r + r, way: Spot[] = forecast(b);
     let best: Plan | null = null, least = 1e9;
-    const heavy = PUSH.per * b.value, dives = this.rng.chance(st.dive);
+    const heavy = PUSH.per * b.value, dives = this.rng.chance(st.dive + 0.4 * st.wit * this.memory.edge); let strain = 0;
     /** How far the arms get to the side of a ball this high. */
     const arms = (stance: Stance, y: number) => (stance === 'slide' ? (y <= CATCH.slideHigh ? CATCH.slideReach : -9) : stance === 'air' ? (y - r >= 1.05 && y <= CATCH.high + 1 ? CATCH.reach : -9) : y > CATCH.high ? -9 : y - r >= CATCH.low ? CATCH.reach : CATCH.stoop);
     for (let k = 4; k < way.length; k += 2) {
@@ -170,10 +192,10 @@ export class Rival {
         const dz = z - a.z, t = Math.max(q.t - (stance === 'slide' ? 0.03 : 0.08), 0.01);
         // A slide is quicker than running but goes straight.
         const slid = Math.min(t, SLIDE.time), far = stance === 'slide' ? 11.8 * slid * (1 - 0.55 * slid) + Math.max(0, t - SLIDE.time) * RUN.side * st.legs : t * RUN.side * st.legs;
-        if (Math.hypot(step / far, dz / (t * (stance === 'slide' ? 2 : RUN.back * st.legs))) > 1) continue;
+        const need = Math.hypot(step / far, dz / (t * (stance === 'slide' ? 2 : RUN.back * st.legs))); if (need > 1) continue;
         const wall = Math.max(0, heavy + 0.5 - (COURT.half - 0.35 - mine));
         const cost = Math.abs(dz) * 0.35 + Math.abs(step) * 0.2 + (stance === 'stand' ? 0 : stance === 'slide' ? 1.1 : 1.3) + wall * 1.5 + (b.kind === 'lob' && mine > 8 ? 0.6 : 0) + q.t * 0.4;
-        if (cost < least) { least = cost; best = { at: m.t + q.t, x, z, ballX: q.x, stance, off: 0, slip: false }; }
+        if (cost < least) { least = cost; strain = need; best = { at: m.t + q.t, x, z, ballX: q.x, stance, off: 0, slip: false }; }
       }
     }
     if (!best) return null;
@@ -181,10 +203,10 @@ export class Rival {
     const stance = best.stance;
     const first = way.find((q) => (q.z - best!.z) * f <= gate && Math.abs(q.x - best!.x) <= r + arms(stance, q.y));
     if (first) best.at = m.t + first.t;
-    // The mitts open a little early. Sometimes they do not open in time: a heavy or a fast ball, a long run, a stop in the air that spoils the rhythm.
-    const fast = Math.hypot(b.vx, b.vz), ran = Math.abs(best.x - a.x), odds = st.fumble * (0.25 + 0.2 * b.value) * (1 + Math.max(0, fast - 13) * 0.08) * (1 + ran * 0.2) * (b.power === 'time' ? 1.6 : b.kind === 'drive' || b.kind === 'lob' ? 1 : 1.25);
-    best.off = this.rng.chance(Math.min(0.75, odds)) ? CATCH.late + this.rng.between(0.05, 0.15) : this.rng.bell(st.hand) - st.hand;
-    if (best.stance === 'stand' && !b.power && !b.echo && (b.kind === 'drive' || b.kind === 'curve') && a.slideWait <= 0 && this.rng.chance(st.slip * (heavy > 1 ? 1.4 : 0.7))) {
+    // The mitts open a little early. Sometimes they do not open in time: a heavy or a fast ball, one they only just get to, one they did not expect, a stop in the air that spoils the rhythm.
+    const fast = Math.hypot(b.vx, b.vz), odds = st.fumble * (0.06 + 0.0165 * b.value ** 2) * (1 + Math.max(0, fast - 13) * 0.05) * (1 + Math.max(0, strain - 0.5)) * (1 + 0.9 * this.wrong) * (1 - 0.35 * this.mood(m)) * (b.power === 'time' ? 1.6 : b.kind === 'drive' || b.kind === 'lob' ? 1 : 1.25);
+    best.off = this.rng.chance(Math.min(0.75, odds)) ? CATCH.late + this.rng.between(0.05, 0.15) : this.rng.bell(st.hand) - (st.early ?? st.hand);
+    if (best.stance === 'stand' && !b.power && !b.echo && (b.kind === 'drive' || b.kind === 'curve') && a.slideWait <= 0 && Math.abs(best.ballX - a.x) < 1.1 && this.rng.chance(st.slip * (heavy > 1 ? 1.4 : 0.7))) {
       best.slip = true; best.x = clamp(best.ballX, -4, 4); best.off = 0.05 + this.rng.bell(st.hand * 0.5);
     }
     return best;
@@ -234,8 +256,10 @@ export class Rival {
     let turn = +rng.pick({ 1: st.turns[0], 2: st.turns[1], 3: st.turns[2] });
     if (b.value >= 7 && turn > 1 && rng.chance(0.5)) turn--;
     if (kind === 'smash' && turn === 1 && !(me.swing?.angle ?? 0)) turn = rng.chance(0.6) ? 1 : 2;
-    const body = rng.chance(st.atBody), away = you.x > 0 ? -1 : 1, lead = you.vx * 0.35;
-    const ax = clamp(body ? you.x + lead + rng.bell(0.35) : away * rng.between(st.wide * 0.4, st.wide) * COURT.wide + rng.bell(0.25), -EDGE, EDGE);
+    // At first the two of you build the ball up. The heavier it is, the likelier they go for the point: next to the ice, where you are not. Or at you, when that puts you into the bank.
+    const soon = you.x + you.vx * 0.25, away = Math.abs(soon) > 0.3 ? -Math.sign(soon) : rng.chance(0.5) ? 1 : -1;
+    const bury = b.value >= 5 && deep + pushOf(b.value) > COURT.half - 0.6 && rng.chance(st.wit), goes = rng.chance(st.attack * (0.3 + 0.7 * clamp((b.value - 1) / 6, 0, 1)) * (1 + 0.35 * this.mood(m)));
+    const ax = clamp(bury ? soon + rng.bell(0.25) : goes ? away * rng.between(3.1, EDGE) : soon * 0.5 + rng.bell(1.3), -EDGE, EDGE);
     const az = kind === 'lob' ? f * rng.between(6.8, 9.3) : kind === 'smash' ? f * clamp(deep - rng.between(0.8, 2.4), 1.8, 8.6) : f * clamp(deep, 3, 9);
     // Clean throws need the moment of the whoosh, the rest just lets go somewhere in the turn.
     const go = rng.chance(0.35 + st.wit * 0.4) ? rng.bell(st.letGo) : rng.between(0.07, 0.2);

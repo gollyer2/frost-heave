@@ -26,6 +26,10 @@ for (const kind of ['drive', 'curve', 'skim', 'lob', 'smash'] as Kind[]) test(`t
   const end = find('point')!; assert.ok(end, 'it never arrived'); assert.ok(Math.abs(end.x - -2.5) < 1.2, `it came ${(end.x + 2.5).toFixed(2)} m beside you`); assert.ok(m);
 });
 
+test('a ball for a slide goes to your right, where no text is in the way, unless there is no room', () => {
+  for (const x of [-3, 0, 3.5]) { const { find } = drill((c) => { c.drill = { gives: { kind: 'drive', value: 3, beside: 3.9, away: true } }; }, 6, (q) => { q.a[0].x = x; }); const end = find('point')!; assert.ok(Math.abs(end.x - x) > 3.4 && Math.abs(end.x) < 4.5, `you at ${x}, the ball at ${end.x.toFixed(2)}`); }
+});
+
 test('special snowballs too', () => {
   for (const power of ['time', 'echo', 'crystal'] as Power[]) {
     const { m, find } = drill((c) => { c.drill = { gives: { kind: 'drive', value: 2, power } }; }, 4);

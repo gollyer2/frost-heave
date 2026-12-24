@@ -9,7 +9,7 @@ import { Rival, type Throw } from './rival.ts';
 import { STYLES } from './styles.ts';
 
 /** One throw that a lesson asks for. beside: metres to your side, 0 straight at you. */
-export interface Gift { kind: Kind; value: number; power?: Power; turn?: number; beside?: number; /** Somewhere within this many metres of you. */ spread?: number }
+export interface Gift { kind: Kind; value: number; power?: Power; turn?: number; beside?: number; /** That far to your other side if there is no room on this one. */ away?: boolean; /** Somewhere within this many metres of you. */ spread?: number }
 export interface Drill {
   /** What the coach throws, or nothing at all. */
   gives: Gift | null;
@@ -49,7 +49,7 @@ export class Coach extends Rival {
 
   protected override choose(m: Match, b: Ball): Throw {
     const g = this.drill.gives, you = m.a[other(this.side)], me = m.a[this.side], f = ahead(this.side), kind = g?.kind ?? 'drive', deep = -you.z * -f;
-    const ax = clamp(you.x + (g?.beside ?? 0) + (this.rng.next() * 2 - 1) * (g?.spread ?? 0), -COURT.wide + 0.5, COURT.wide - 0.5), az = f * (kind === 'lob' ? clamp(deep + 0.9, 4, 9) : kind === 'smash' ? clamp(deep - 1.7, 1.8, 8) : clamp(deep, 3, 9));
+    const ax = clamp(you.x + (g?.beside ?? 0) * (g?.away && you.x > 2 ? -1 : 1) + (this.rng.next() * 2 - 1) * (g?.spread ?? 0), -COURT.wide + 0.5, COURT.wide - 0.5), az = f * (kind === 'lob' ? clamp(deep + 0.9, 4, 9) : kind === 'smash' ? clamp(deep - 1.7, 1.8, 8) : clamp(deep, 3, 9));
     void b; return { kind, turn: g?.turn ?? 1, ax, az, go: 0, run: me.x > 0 ? -1 : 1 };
   }
 }

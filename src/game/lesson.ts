@@ -25,7 +25,7 @@ export class Lesson {
 
   private next() {
     const m = this.play.match; this.at++; this.n = 0; this.cool = -1; this.got.clear(); this.waited = false; this.standing = false; const k = this.task;
-    this.play.world.guide.spot(null); if (!k) { this.coach.drill = { gives: null }; this.play.pace = this.own; this.over(); return; }
+    this.play.world.guide.spot(null); this.play.world.guide.stretch = !!k?.drill.gives?.away; if (!k) { this.coach.drill = { gives: null }; this.play.pace = this.own; this.over(); return; }
     this.coach.drill = k.drill; this.coach.rest = true; this.read = this.t + 1.0 + (k.text.length + (k.more?.length ?? 0)) * 0.016; this.play.pace = (k.pace ?? 1) * this.own; m.server = k.serve ?? 1;
     if (k.spots) this.play.world.guide.spot(k.spots[0]); this.tell();
   }
