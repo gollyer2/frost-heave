@@ -88,6 +88,31 @@ def jacket_marks(P):
                 belt=np.where(arm, 1, np.abs(z - BELT_Z + 0.008 * np.cos(ph))))
 
 
+def unfold(X, P, body, A, rounds):
+    """Takes the overlaps out of cloth: every point keeps its height over the body, but neighbours keep their order."""
+    h = body.sample(X)
+    t = X - P
+    n = body.grad(P)
+    t = t - n * dot(t, n)[:, None]
+    for _ in range(rounds):
+        t = t + 0.6 * (A @ t - t)
+    Y = P + t
+    for _ in range(3):
+        Y = Y - body.grad(Y) * body.sample(Y)[:, None]
+    return Y + body.grad(Y) * h[:, None]
+
+
+def evened(h, a, b, ok, wide, na, nb, ring=False):
+    """Mean of h over a stretch `wide` along a, at the same place b between two seams. a and b run from 0 to 1; wide in units of a."""
+    from scipy.ndimage import gaussian_filter
+    i, j = np.clip((a * na).astype(int), 0, na - 1), np.clip((b * nb).astype(int), 0, nb - 1)
+    f = lambda A: gaussian_filter(A.reshape(na, nb).astype(float), (wide * na, 0.9), mode=("wrap" if ring else "nearest", "nearest"))
+    w, v = f(np.bincount((i * nb + j)[ok], minlength=na * nb)), f(np.bincount((i * nb + j)[ok], h[ok], minlength=na * nb))
+    out = h.copy()
+    out[ok] = (v / np.maximum(w, 1e-6))[i[ok], j[ok]]
+    return out
+
+
 PIT = V(0.226, 0.004, 1.292)                              # the armpit
 
 
@@ -114,7 +139,7 @@ def jacket():
     seam = np.minimum(np.minimum(seam, m["ye"]), m["hole"])
     pit = np.exp(-(np.linalg.norm((P * V(1, 1, 1) - PIT * np.stack([np.sign(P[:, 0]), 0 * tape + 1, 0 * tape + 1], 1)) * V(1, 0.75, 1), axis=1) / 0.060)**4)       # calm cloth in the armpit
     H = np.where(yoke, 0.0015, np.where(arm, 0.0125, np.where(P[:, 2] < BELT_Z, 0.0085, 0.0110)))
-    H = np.where(m["elbow"] < 0, 0.004, H)
+    H = np.where(m["elbow"] < 0, 0.0085, H)
     H = H * (1 - pit) - 0.001 * pit
     G = -0.0085 * (1 - pit) - 0.003 * pit                   # the bottom of the seams
     lo = np.full(len(P), -0.0165) * (1 - pit) - 0.006 * pit
@@ -122,10 +147,11 @@ def jacket():
     round_ = np.sqrt(np.clip(1 - (1 - np.clip(seam / np.where(yoke, 0.010, 0.0170), 0, 1))**2, 0, 1))                 # every channel is a small round pillow
     hi = G + (H - G) * round_
     khi = mix(0.45, 0.25, sstep(0.002, 0.008, seam))
+    hi = np.minimum(hi, 0.0020 + 0.9 * np.abs(m["elbow"]))                                     # the patch is sewn down round its edge
     hi = mix(hi, np.minimum(hi, -0.003), sstep(0.0050, 0.0015, np.abs(tape - TAPE)))
     k = tape < TAPE - 0.002
     hi[k], khi[k], lo[k] = 0.0065, 0.4, 0.0005
-    groove = -0.0125 + 0.95 * np.maximum(belt - 0.0215, 0)
+    groove = -0.0125 + 0.95 * np.maximum(belt - 0.0215 - 0.0075 * front * bump(P[:, 0], 0, 0.055), 0)
     hi = np.minimum(hi, groove)                             # the belt pulls it in
     k = belt < 0.0235
     khi[k], lo[k] = 0.6, -0.016
@@ -133,20 +159,53 @@ def jacket():
     hi[k & arm], khi[k & arm] = -0.004, 0.6
     press = np.where(yoke, 6.0, 46.0) * (1 - 0.6 * bump(belt, 0, 0.05)) * np.where(m["elbow"] < 0.004, 0.25, 1) * np.where(tape < TAPE, 0.1, 1) * (1 - 0.8 * pit)
     ga = np.where(arm, 1.125, 1.050)
-    gc = np.where(arm, 1.045, 1.120)
+    gc = np.where(arm, 1.0 + 0.66 * hi / 0.068, 1.120)                                    # a sleeve is exactly as wide as its pillows are high, so nothing is left over to crease
     plain = yoke | (mid & (np.abs(m["ch"]) < 1.0)) | (tape < TAPE) | (m["elbow"] < 0)
     ga, gc = np.where(plain, 1.014, mix(ga, 1.0, pit)), np.where(plain, 1.014, mix(gc, 1.0, pit))
     ax = np.where(arm[:, None], m["along"], Z3)
     leash = np.where(tape < TAPE + 0.004, 0.008, 0.022) * (1 - 0.7 * pit)
+    lo = np.where(tape < TAPE, lo, np.maximum(lo, hi - np.where(arm, 0.0040, 0.0060) - 0.004 * sstep(0.008, 0.002, seam)))    # shallow wrinkles, never a deep crease
     pin = (P[:, 2] > 1.474) & (np.abs(P[:, 0]) < 0.2)
     X = P + body.grad(P) * (0.0020 * Waves(4, 0.045, 3, 12)(P))[:, None]
     print("jacket", len(P), "points", round(time.time() - t, 1), "s", flush=True)
-    X = drape(X, T, body, pin, (ga, gc), ax, lo, hi, khi, press, 520, 1 / 200, bend=0.10, squeeze=0.55, damp=0.975, fric=0.25, leash=leash)
+    X = drape(X, T, body, pin, (ga, gc), ax, lo, hi, khi, press, 520, 1 / 200, bend=0.10, squeeze=np.where(arm, 0.18, 0.45), damp=0.975, fric=0.25, leash=leash)
     A = link(T, len(X))
+    X = unfold(X, P, body, A, 16)
+    # A crease along the arm would cut through every pillow at the same place, and small ripples make ragged seams:
+    # height and bulge are evened out along each pillow, round the arm and down the body.
+    hx, g = body.sample(X), body.grad(P)
+    ax_ = unit(ax - g * dot(ax, g)[:, None])
+    rd = np.cross(g, ax_)
+    t_ = X - P
+    ta, tr = dot(t_, ax_), dot(t_, rd)
+    h_, a_, r_ = hx.copy(), ta.copy(), tr.copy()
+    for left in (True, False):
+        k = arm & (m["elbow"] > 0.004) & ((P[:, 0] > 0) == left)
+        f = lambda q: evened(q, (m["ang"] + pi) / TAU, m["q"] / RINGS, k, 0.040, 180, 340, True)
+        h_[k] = (f(hx) + np.clip(0.30 * (hx - f(hx)), -0.0008, 0.0010))[k]
+        a_[k] = (f(ta) + np.clip(0.30 * (ta - f(ta)), -0.0015, 0.0015))[k]
+        r_[k] = 0.15 * tr[k]
+    k = ~arm & ~yoke & (tape > TAPE + 0.004) & (belt > 0.030) & (seam < 0.049)
+    c0, c1, z0 = m["ch"].min(), m["ch"].max(), 0.84
+    for up in (True, False):                              # above and below the belt
+        kk = k & ((P[:, 2] > BELT_Z) == up)
+        f = lambda q: evened(q, (P[:, 2] - z0) / 0.66, (m["ch"] - c0) / (c1 - c0), kk, 0.013 / 0.66, 220, int((c1 - c0) * 26))
+        for q, o in ((hx, h_), (ta, a_), (tr, r_)):
+            o[kk] = f(q)[kk]
+    sl = np.where(arm, sstep(0.0, 0.03, m["hole"]) * sstep(CUFF_D - 0.06, CUFF_D - 0.09, m["d"]) * sstep(0.004, 0.010, m["elbow"]),
+                  k * sstep(0.030, 0.044, belt) * sstep(TAPE + 0.004, TAPE + 0.014, tape))
+    Y = P + ax_ * a_[:, None] + rd * r_[:, None]
+    for _ in range(3):
+        Y = Y - body.grad(Y) * body.sample(Y)[:, None]
+    Y = Y + body.grad(Y) * h_[:, None]
+    X = X * (1 - sl[:, None]) + Y * sl[:, None]
     X = X + 0.35 * (A @ X - X)
     plk = np.where(front, sstep(1.10, 0.85, np.abs(m["ch"])), 0) * sstep(0.03, 0.05, tape)                               # the overlapping fronts lie flat and their edge is straight
     calm = np.maximum(plk, pit)
     for _ in range(26):
+        X = X + 0.6 * calm[:, None] * (A @ X - X)
+    X[:, 0] = mix(X[:, 0], rest[:, 0] * 1.03, plk)
+    for _ in range(4):
         X = X + 0.6 * calm[:, None] * (A @ X - X)
     for _ in range(3):                                    # nothing stands out under the belt
         X = X - body.grad(X) * (np.maximum(body.sample(X) - np.maximum(groove, -0.0125) - 0.0006, 0) * sstep(0.034, 0.024, belt) * (belt < 1))[:, None]
@@ -194,6 +253,7 @@ def trousers():
     print("trousers", len(P), "points", round(time.time() - t, 1), "s", flush=True)
     X = drape(X, T, body, pin, (ga, gc), Z3, lo, hi, 0.3, 0.0, 900, 1 / 200, bend=bend, squeeze=0.55, damp=0.985, fric=0.30, leash=0.035)
     A = link(T, len(X))
+    X = unfold(X, P, body, A, 8)
     X = X + 0.35 * (A @ X - X)
     X = X + smooth_normals(X, T) * (0.0026 * sstep(0.0015, -0.0015, m["knee"]))[:, None]
     N = smooth_normals(X, T)

@@ -57,6 +57,22 @@ def wristed(X, W):
     return W
 
 
+def eased(L, F, X, W):
+    """Raised arms pull at the whole side of a jacket: near the armpit the weights change slowly along the cloth, not at one line."""
+    d = np.linalg.norm((X * V(1, 1, 1) - CL.PIT * np.stack([np.sign(X[:, 0]), 0 * X[:, 0] + 1, 0 * X[:, 0] + 1], 1)) * V(1, 0.8, 0.8), axis=1)
+    k = (sstep(0.165, 0.060, d) * sstep(1.405, 1.350, X[:, 2]))[:, None]
+    A = link(F, len(L))
+    for _ in range(46):
+        W = W + 0.6 * k * (A @ W - W)
+    return W
+
+
+def solid(p):
+    """Wood and iron do not bend: every point has the weights of the middle."""
+    p.W = np.repeat(weigh(p.P.mean(0)[None]), len(p.P), 0)
+    return p
+
+
 def lower(name, brush, q, target, label, first, weight=None, even=2e-4, it=16):
     """Thin mesh with charts from dense cloth. label(rest per face corner, faces) -> chart number, angle or None."""
     P, T = q["P"], q["T"]
@@ -72,9 +88,10 @@ def lower(name, brush, q, target, label, first, weight=None, even=2e-4, it=16):
     return p
 
 
-def lip(name, brush, L, F, pick, th, deep, inward=None, back=0.0):
+def lip(name, brush, L, F, pick, th, deep, inward=None, back=0.0, close=0.0):
     """Rounded edge and a strip of lining for an open border of a thin mesh, so that cloth has a thickness.
-    pick(points of a loop) -> bool. th: thickness, deep: how far the lining reaches in."""
+    pick(points of a loop) -> bool. th: thickness, deep: how far the lining reaches in. close: it then turns inwards by this much,
+    until it meets what is worn below, so that nobody looks past it."""
     N = smooth_normals(L, F)
     out = []
     for l in loops(F):
@@ -89,8 +106,11 @@ def lip(name, brush, L, F, pick, th, deep, inward=None, back=0.0):
         for _ in range(3):
             inn = unit(inn + np.roll(inn, 1, 0) + np.roll(inn, -1, 0))
         rows = [X, X + e * th * 0.42 + inn * th * 0.22, X + e * th * 0.42 + inn * th * 0.80, X + inn * th * 1.05 - e * th * 0.3, X + inn * (th * 1.3 + back) - e * deep]
+        if close:
+            rows.append(X + inn * close - e * (deep + 0.012))
         G = np.stack([np.concatenate([r, r[:1]]) for r in rows], 1)
-        ref = np.repeat((X + inn * th * 0.5 - e * deep * 0.6)[:, None], len(rows), 1)
+        out_ = [e * 0.8 - inn * 0.4, e, e + inn * 0.6, inn + e * 0.2, inn, e][:len(rows)]        # where each row looks
+        ref = np.stack([r - d * 0.01 for r, d in zip(rows, out_)], 1)
         p = sheet(name + (str(len(out)) if out else ""), brush, G, np.concatenate([ref, ref[:1]]))
         out.append(p)
     return out
@@ -102,7 +122,7 @@ def jacket():
     q = CL.load("jacket")
     R = q["rest"]
     m = CL.jacket_marks(R)
-    w = 1 + 2.5 * bump(m["d"], 0.285, 0.10) * m["arm"] + 1.8 * (np.abs(R[:, 0]) > 0.15) * bump(R[:, 2], 1.36, 0.14)
+    w = 1 + 2.5 * bump(m["d"], 0.285, 0.10) * m["arm"] + 1.8 * (np.abs(R[:, 0]) > 0.15) * bump(R[:, 2], 1.36, 0.14) + 1.5 * q["pit"]
     w = np.where((R[:, 2] > 1.44) & (np.abs(R[:, 0]) < 0.13), 0.35, w)                    # under the scarf
 
     def label(X, F):
@@ -120,10 +140,12 @@ def jacket():
             return np.stack([(a + TAU * turns) * 0.075 * (1 if k == 0 else -1), -d], 1)
         return np.stack([X[:, 0] * (1 if k == 2 else -1), X[:, 2]], 1)
     p = lower("jacket", "jacket", q, 9500, label, first, w)
-    p.W = wristed(p.P, weigh(p.attr["rest"]))
+    L, F, R0 = p.info["thin"]
+    W = wristed(L, eased(L, F, R0, weigh(R0)))
+    p.W = W[cKDTree(L).query(p.P)[1]]
     p.info["sleeve"] = CL.jacket_marks(p.high["rest"])["arm"]
     L, F, _ = p.info["thin"]
-    r = lip("jacket_hem", "lining", L, F, lambda X: X[:, 2].mean() < 0.92, 0.007, 0.060, lambda X: V(1, 1, 0) * -X, 0.004)
+    r = lip("jacket_hem", "lining", L, F, lambda X: X[:, 2].mean() < 0.92, 0.007, 0.060, lambda X: V(1, 1, 0) * -X, 0.004, 0.060)
     for a in r:
         a.W = weigh(a.P)
     return [p] + r
@@ -149,7 +171,7 @@ def trousers():
 
     def first(k, X, turns):
         return np.stack([-(around(X) + TAU * turns) * 0.088 * (1 if k == 0 else -1), X[:, 2]], 1)
-    p = lower("trousers", "trousers", q, 5600, label, first, w)
+    p = lower("trousers", "trousers", q, 6200, label, first, w)
     p.W = weigh(p.attr["rest"], ["Hips", "Spine", "ThighL", "ThighR", "ShinL", "ShinR"])
     return [p]
 
@@ -287,7 +309,8 @@ def boots():
     hn = smooth_normals(X, HT)
     if (hn * (X - ax(np.full(len(X), 0.302)) - unit((X - ax(np.full(len(X), 0.302))) * V(1, 1, 0)) * 0.074)).sum() < 0:
         HT, hn = HT[:, ::-1], -hn
-    q.high = dict(P=X, T=HT, N=hn, rest=np.stack([T2.ravel(), S2.ravel(), 0 * T2.ravel()], 1))
+    q.high = dict(P=X, T=HT, N=hn, rest=np.stack([T2.ravel(), S2.ravel(), 0 * T2.ravel()], 1), grid=(273, 48))
+    q.info["at"] = ("a", TAU, "sv", 1.0)
     q.attr["rest"] = np.stack([T.ravel(), S.ravel(), 0 * T.ravel()], 1)
     q.W = one("ShinL", len(q.P))
     out.append(q)
@@ -328,13 +351,13 @@ def belt():
     G = (G - G.mean(1, keepdims=True)) * np.where(np.arange(13)[:, None, None] < 10, 1, tip * V(1, 1, 1)) + G.mean(1, keepdims=True)
     out.append(sheet("belt_end", "belt", G, G.mean(1, keepdims=True) - unit(ring(BELT_Z, ph) * V(1, 1, 0))[:, None] * 0.02, al=np.stack([ph + 9] * 6, 1), ac=np.stack([np.full(13, q[0]) for q in prof], 1)))
     f = lambda x, z, r: band(np.array([x / 0.128]), [(z, r)], BELT_AT)[0, 0]
-    w, h, r = 0.0265, 0.0295, 0.009
+    w, h, r = 0.0265, 0.0255, 0.008
     path = [(-w + r, -h), (0, -h), (w - r, -h), (w - r * .3, -h + r * .3), (w, -h + r), (w, 0), (w, h - r), (w - r * .3, h - r * .3), (w - r, h), (0, h), (-w + r, h), (-w + r * .3, h - r * .3), (-w, h - r), (-w, 0), (-w, -h + r), (-w + r * .3, -h + r * .3)]
-    c = Curve(np.array([f(x, z, 0.0100) for x, z in path]), closed=True)
+    c = Curve(np.array([f(x, z, 0.0118) for x, z in path]), closed=True)
     s = np.sort(np.concatenate([c.knots[:-1], [1.0]]))
     b = tube("buckle", "iron", c, s, np.full(len(s), 0.0040), 6, V(0, -1, 0))
     out.append(b)
-    pr = Curve([f(-w, 0.001, 0.0100), f(-w * 0.4, 0.001, 0.0128), f(w * 0.3, 0.0005, 0.0128), f(w + 0.003, 0, 0.0120)])
+    pr = Curve([f(-w, 0.001, 0.0118), f(-w * 0.4, 0.001, 0.0142), f(w * 0.3, 0.0005, 0.0142), f(w + 0.003, 0, 0.0138)])
     out.append(tube("buckle_pin", "iron", pr, np.linspace(0, 1, 5), np.array([0.0030, 0.0025, 0.0022, 0.0020, 0.0014]), 5, V(0, -1, 0), capped=True))
     ph = np.linspace(0.405, 0.475, 3)                     # keeper loop
     k = band(ph, [(z * 1.12, q + 0.0052) for z, q in prof], BELT_AT)
@@ -343,6 +366,8 @@ def belt():
         q.attr["rest"] = q.P.copy()
         q.density = 1.0 if q.name.startswith("belt") else 0.8
         q.W = weigh(q.P * V(1, 1, 1))
+    solid(b)
+    out[[q.name for q in out].index("buckle_pin")].W = np.repeat(b.W[:1], len(out[[q.name for q in out].index("buckle_pin")].P), 0)
     return out
 
 
@@ -382,6 +407,8 @@ def toggles():
         q.attr["rest"] = q.P.copy()
         q.density = 0.75
         q.W = weigh(q.P)
+        if q.name.startswith(("toggle", "tab")):
+            solid(q)
     return out
 
 
@@ -407,7 +434,6 @@ def head_vol(nose=True, h=0.0030):
     v.add(lambda P: sd_cone(P, V(0, -0.1080, 1.6560), V(0, -0.1400, 1.6050), 0.0105, 0.0140), 0.014)    # bridge of the nose
     v.add(lambda P: sd_ball(P, V(0, -0.1460, 1.5950), 0.0170), 0.010)
     v.add(lambda P: sd_ell(S(P), V(0.0140, -0.1290, 1.5900), V(0.0100, 0.0120, 0.0095)), 0.008)         # wings
-    v.cut(lambda P: sd_ell(S(P), V(0.0068, -0.1430, 1.5785), V(0.0042, 0.0062, 0.0042)), 0.003)         # nostrils
     v.add(lambda P: sd_ell(P, V(0, -0.1130, 1.5520), V(0.0230, 0.0120, 0.0070)), 0.008)                 # lips
     v.add(lambda P: sd_ell(P, V(0, -0.1110, 1.5400), V(0.0195, 0.0120, 0.0075)), 0.007)
     v.cut(lambda P: sd_cone(S(P), V(0, -0.1290, 1.5465), V(0.0240, -0.1150, 1.5475), 0.0022, 0.0014), 0.004)
@@ -421,7 +447,8 @@ def head_vol(nose=True, h=0.0030):
 
 def head():
     v = head_vol()
-    p = carve("head", "skin", v, 1900, dirs=[(0, -1, 0.15), (1, 0.1, 0), (-1, 0.1, 0), (0, 1, 0), (0, 0, 1), (0, -0.25, -1)], even=1e-4, cutaway=lambda c: c[:, 2] > 1.470)
+    p = carve("head", "skin", v, 1900, dirs=[(0, -1, 0.15), (1, 0.1, 0), (-1, 0.1, 0), (0, 1, 0), (0, 0, 1), (0, -0.25, -1)], even=1e-4, cutaway=lambda c: c[:, 2] > 1.470,
+              also=lambda c, l: np.where((l == 0) & ((c[:, 2] < 1.575) | ((c[:, 2] < 1.587) & (c[:, 1] > -0.134) & (np.abs(c[:, 0]) < 0.03))), 6, l))       # the hidden mouth is a piece of its own, so the nose lies flat
     p.high["rest"] = p.high["P"].copy()
     p.attr["rest"] = p.P.copy()
     t = sstep(1.500, 1.560, p.P[:, 2] - 0.25 * p.P[:, 1])[:, None]

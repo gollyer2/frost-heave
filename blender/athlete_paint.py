@@ -55,7 +55,21 @@ class Px:
         s.HN, s.HX, s.R = s.N, s.X, s.at.get("rest", s.X)
         s.cv = np.zeros(s.n)
         s.hi = None
-        if p.high is not None:
+        if p.high is not None and "grid" in p.high:        # swept pieces know their place on the dense mesh
+            h = p.high
+            nu, nv = h["grid"]
+            a, la, b_, lb = p.info["at"]
+            x, y = np.clip(s.at[a] / la, 0, 1) * (nu - 1), np.clip(s.at[b_] / lb, 0, 1) * (nv - 1)
+            i, k = np.minimum(x.astype(int), nu - 2), np.minimum(y.astype(int), nv - 2)
+            fx, fy = x - i, y - k
+            ws = [((i + du) * nv + k + dv, (fx if du else 1 - fx) * (fy if dv else 1 - fy)) for du in (0, 1) for dv in (0, 1)]
+            get = lambda A: sum(A[j] * (w_[:, None] if A.ndim == 2 else w_) for j, w_ in ws)
+            s.HN, s.HX, s.R = unit(get(h["N"])), get(h["P"]), get(h["rest"])
+            flip = dot(s.HN, s.N) < -0.2
+            s.HN = np.where(flip[:, None], s.N, s.HN)
+            s.cv = get(h["cv"]) if "cv" in h else s.cv
+            s.ao_ = get(h["ao"]) if "ao" in h else None
+        elif p.high is not None:
             h = p.high
             HT = split(h["T"])
             ray = Rays(h["P"], HT)
@@ -160,6 +174,10 @@ def p_jacket(q):
     al = np.where(arm, m["ang"] * 0.075, R[:, 2])
     k, hh = dashes(seam, al, 0.0, 0.0011, 0.0085, 0.34)
     c, h = lay(c, rgb("e9dec6"), 0.80 * k), h + 0.7 * hh
+    line = np.where(arm, 40 + np.round(m["q"]), np.round(m["ch"])) * 7.3 + np.where(R[:, 0] > 0, 0, 91)                   # the stitches gather the cloth in small puckers
+    pk = q.noise(1, 2, 31, P=np.stack([al / 0.0105, line, np.minimum(seam, 0.03) / 0.05], 1))
+    h = h + 0.00085 * pk * np.exp(-(seam / 0.0105)**2) * sstep(0.0, 0.0016, seam)
+    c = lay(c, rgb("86724f"), 0.20 * sstep(0.05, 0.5, -pk) * np.exp(-(seam / 0.0085)**2))
     # yoke: waxed, darker, two rows of stitches at its edge
     ye = np.minimum(np.where(m["ye"] < 0.5, m["ye"], 1), 1)
     y = yoke & (tape > 0.02)
@@ -193,9 +211,11 @@ def p_jacket(q):
     for e, off in ((np.where(elbow < 0.004, -elbow, 1), 0.0042), (np.where(tape < 0.018, 0.0172 - tape, 1), 0.0030), (np.where(front, 0.0125 - fe, 1), 0.0028)):
         k, hh = dashes(e, al, off, 0.0010, 0.0066)
         c, h = lay(c, rgb("d8c8a4"), 0.9 * k), h + hh
-    h = h + 0.0026 * fr * sstep(-0.0013, 0.0011, fe) - 0.0010 * fr * sstep(0.0115, 0.0135, fe)                           # the step of the edge
+    h = h + fr * (0.0026 * sstep(-0.0013, 0.0011, fe) - 0.0010 * sstep(0.0115, 0.0135, fe)) * sstep(0.070, 0.016, fe)       # the step of the edge, running out softly
     c = lay(c, rgb("4f3d28"), 0.44 * sstep(0.0, 0.004, elbow) * sstep(0.010, 0.002, elbow))                               # shade round the patch
     c = base_wear(q, c, rgb("d9caab"), rgb("6a5840"), 0.75)
+    pit = np.exp(-(np.linalg.norm((np.stack([np.abs(R[:, 0]), R[:, 1], R[:, 2]], 1) - CL.PIT) * V(1, 0.75, 1), axis=1) / 0.052)**2)
+    c, h = lay(c, ramp(0.42 + 0.20 * n1, ["8d7a59", "ab9874"]), np.minimum(1.15 * pit, 0.92)), h * (1 - np.minimum(1.2 * pit, 1))                        # raised arms stretch this place: nothing there may smear
     c = lay(c, rgb("6b5a42"), 0.30 * sstep(0.90, 0.868, R[:, 2]) * ~arm + 0.22 * bump(belt, 0.028, 0.02))               # wear at the hem and the belt
     return c, h, rough, 0
 
@@ -345,13 +365,13 @@ def p_skin(q):
 
 
 def _wool_dark(q, u, v, top):
-    """Charcoal wool with light rows. top: metres below the upper edge."""
+    """Charcoal wool with small light flecks. top: metres below the upper edge."""
     h, cc, r, d = knit(u, v, 0.0088, 0.0074, 0.0013)
     n, n2 = q.noise(9, 3, 91), q.noise(160, 2, 92)
     c = ramp(0.45 + 0.30 * n + 0.25 * n2, ["3a3d47", "4b4f5b", "626775"])
     k = np.floor(top / 0.0074)
-    light = (k == 2) | (k == 3) | (k == 9) | (k == 10) | ((k >= 5) & (k <= 7) & (np.abs(k - 6) + np.abs((cc % 4) - 2) <= 1))
-    c = lay(c, ramp(0.5 + 0.4 * n, ["cfc2a6", "e0d5bd"]), 0.94 * light)
+    light = (k >= 2) & (((k % 4 == 2) & (cc % 4 == 0)) | ((k % 4 == 0) & (cc % 4 == 2)))                                  # single light stitches, never stripes: those look like teeth
+    c = lay(c, ramp(0.5 + 0.4 * n, ["b9ae96", "d2c7ae"]), 0.90 * light)
     return lay(c, rgb("1f2129"), 0.55 * sstep(0.45, 1.0, d)), h
 
 
@@ -435,25 +455,28 @@ def p_flap(q):
     return c, h, r, 0
 
 
-def tuft_paint(q, cols, strands, seed, amp=0.0011, gap_=0.35, dark=0.72):
+def tuft_paint(q, cols, strands, seed, amp=0.0011, gap_=0.35, dark=0.72, calm=0.0):
     tf = q.p.info["tufts"]
     X = q.HX if not q.p.info.get("mirrored") else q.HX * V(-1, 1, 1)
     o = nearest_tuft(np.ascontiguousarray(X, np.float64), *tf)
     i, t, x, y, gap = o[:, 0].astype(int), o[:, 1], o[:, 2], o[:, 3], o[:, 4]
     rnd = pick(i, i * 0 + seed, 7, 3)
-    s = np.stack([x * strands * 0.5 * (1 - 0.35 * t) + i * 7.3, t * 1.3 + i * 3.1, 0 * t + y * 0.6], 1)
-    n1, n2 = noise(s, (1.0, 1.0, 1.0), 3, seed), noise(s * V(2.8, 1.5, 1.0), 1.0, 2, seed + 3)
+    s = np.stack([x * strands * 0.5 * (1 - 0.35 * t) + i * 7.3, t * 0.55 + i * 3.1, 0 * t + y * 0.3], 1)
+    n1, n2 = noise(s, (1.0, 1.0, 1.0), 2, seed), noise(s * V(2.8, 1.2, 1.0), 1.0, 1, seed + 3)
+    if calm:                                              # many strands end at one place: no scratches there
+        k = sstep(calm + 0.16, calm - 0.10, t)
+        n1, n2, rnd, gap = n1 * k, n2 * k, 0.5 + (rnd - 0.5) * k, gap + 0.01 * (1 - k)
     c = ramp(0.16 + 0.64 * t + 0.18 * n1 + 0.14 * n2 + 0.20 * (rnd - 0.5), cols)
     c = lay(c, rgb(cols[0]) * dark, gap_ * sstep(0.0040, 0.0, gap) * sstep(1.0, 0.5, t + 0.25 * n1))
     return c, amp * (n1 + 0.6 * n2), np.full(q.n, 0.86), 0
 
 
 def p_fur(q):
-    return tuft_paint(q, ["9a8769", "bfae8f", "d6c8ab", "e7dcc4", "f1e9d8"], 13, 5, 0.0010, 0.38)
+    return tuft_paint(q, ["8f7c5f", "b8a786", "d3c4a6", "e6dac1", "f3ebda"], 6, 5, 0.0010, 0.55)
 
 
 def p_beard(q):
-    c, h, r, m = tuft_paint(q, ["4a2611", "72401c", "9a5a28", "bd7a3c"], 16, 9, 0.0011, 0.45)
+    c, h, r, m = tuft_paint(q, ["5e3215", "7f4a21", "975a2a", "b06f36"], 12, 9, 0.0008, 0.35, calm=0.70)
     return c, h, r - 0.22, 0
 
 
@@ -576,7 +599,7 @@ SEES = dict(body=("body", "scarf"), mitts=("mitts",), scarf=("body", "scarf"), t
 
 
 # brush: least openness, rounds of smoothing. Where a scarf lies on itself it must not get black spots
-AO_CARE = dict(scarf=(0.42, 10), scarf_tail=(0.30, 6), jacket=(0.16, 2), warmer=(0.20, 3), skin=(0.12, 2), fur=(0.30, 2), beard=(0.20, 1), trousers=(0.10, 2))
+AO_CARE = dict(scarf=(0.45, 14), scarf_tail=(0.30, 6), jacket=(0.16, 2), warmer=(0.20, 3), skin=(0.50, 6), fur=(0.30, 2), beard=(0.20, 1), trousers=(0.10, 2))
 
 
 def group_of(p):

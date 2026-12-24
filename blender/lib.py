@@ -1715,7 +1715,7 @@ def charts(P, T, label, ang=None, first=None, relax=True, it=14):
 
 
 def pack(sizes, side, pad):
-    """Skyline packing of (w, h) in pixels into a square. Returns positions and turned flags, or None."""
+    """Packs rectangles (w, h) in pixels into a square, lowest place first. Returns positions and turned flags, or None."""
     order = sorted(range(len(sizes)), key=lambda i: (-max(sizes[i]), -min(sizes[i])))
     sky = [(0, 0, side)]
     pos, turned = [None] * len(sizes), [False] * len(sizes)

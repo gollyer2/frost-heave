@@ -2,6 +2,7 @@
 
     python athlete_dye.py [mitts] [scarf]
 """
+from scipy import ndimage
 from athlete_body import *
 
 # ---------------------------------------------------------------- mitts. Hand space: x to the thumb, y along the hand, z out of the back
@@ -100,7 +101,8 @@ def mitts():
     X2, F2 = G2.reshape(-1, 3), split(grid_faces(301, 64))
     if facing(X2, F2) < 0:
         F2 = F2[:, ::-1]
-    c.high = dict(P=X2, T=F2, N=smooth_normals(X2, F2), rest=np.stack([T2.ravel(), S2.ravel(), X2[:, 1]], 1))
+    c.high = dict(P=X2, T=F2, N=smooth_normals(X2, F2), rest=np.stack([T2.ravel(), S2.ravel(), X2[:, 1]], 1), grid=(301, 64))
+    c.info["at"] = ("a", TAU, "sv", 1.0)
     c.attr["rest"] = np.stack([T_.ravel(), S_.ravel(), c.P[:, 1]], 1)
     s = sstep(-0.112, 0.004, c.P[:, 1])[:, None]
     c.W = one("LowerArmL", len(c.P)) * (1 - s) + one("HandL", len(c.P)) * s
@@ -164,6 +166,7 @@ def scarf():
 
     def loop(ns, nt, fine):
         s, th = np.linspace(0, 1, ns), np.linspace(0, TAU, nt + 1)
+        th = th + (0 if fine else 0.17) * np.sin(2 * th)                                  # more points where the edge turns
         Q, T = c.at(s), c.tan(s)
         O = unit(Q * V(1, 1, 0) - V(0, 0.006, 0))
         O = unit(O - T * dot(O, T)[:, None])
@@ -186,7 +189,7 @@ def scarf():
         y = y + 0.4 * k * np.sin(H)
         P = Q[:, None] + (x * end)[..., None] * O2[:, None] + (y * end)[..., None] * B2[:, None]
         return P, np.repeat(Q[:, None], nt + 1, 1), S, H
-    G, ref, S, H = loop(74, 12, False)
+    G, ref, S, H = loop(74, 14, False)
     p = sheet("scarf_loop", "scarf", G, ref, None, al=S * c.len, ar=H)
     p = in_pieces(p, S.ravel(), 4)
     H2, ref2, S2, T2 = loop(900, 120, True)
@@ -194,7 +197,8 @@ def scarf():
     F = split(grid_faces(900, 121))
     if (face_normals(X, F) * (X[F].mean(1) - ref2.reshape(-1, 3)[F].mean(1))).sum() < 0:
         F = F[:, ::-1]
-    p.high = dict(P=X, T=F, N=smooth_normals(X, F), rest=np.stack([S2.ravel() * c.len, T2.ravel(), 0 * T2.ravel()], 1))
+    p.high = dict(P=X, T=F, N=smooth_normals(X, F), rest=np.stack([S2.ravel() * c.len, T2.ravel(), 0 * T2.ravel()], 1), grid=(900, 121))
+    p.info["at"] = ("al", c.len, "ar", TAU)
     p.attr["rest"] = np.stack([p.attr["al"], p.attr["ar"], 0 * p.attr["al"]], 1)
     t = sstep(1.42, 1.52, p.P[:, 2])[:, None]
     p.W = one("Chest", len(p.P)) * (1 - 0.55 * t) + one("Neck", len(p.P)) * 0.55 * t
@@ -203,6 +207,20 @@ def scarf():
     pts = [V(0.060, 0.098, 1.482), V(0.070, 0.122, 1.448)] + [B[f"Scarf{i}"][0] for i in (2, 3, 4)] + [B["Scarf4"][1]]
     pts[1] = V(0.079, 0.126, 1.440)
     tc = Curve(pts)
+    J = CL.load("jacket")                                 # hangs clear of the quilting
+    k = (J["P"][:, 1] > 0.03) & (np.abs(J["P"][:, 0]) < 0.22)
+    back = Rays(J["P"], J["T"][k[J["T"]].all(1)])
+    sq = np.linspace(0, 1, 60)
+    Q = tc.at(sq)
+    need = np.zeros(60)
+    for dx in np.linspace(-0.078, 0.078, 13):
+        w = np.interp(sq, [0, 0.10, 0.25, 0.5, 0.8, 1.0], [0.032, 0.041, 0.056, 0.069, 0.074, 0.0735]) / 0.0745
+        o = np.stack([Q[:, 0] + dx * w, 0 * sq + 0.40, Q[:, 2]], 1)
+        hit, _, l = back.find(o, np.tile(V(0, 1, 0), (60, 1)), 0.0, 0.40)
+        need = np.maximum(need, np.where(hit >= 0, 0.40 - l + 0.0175 - Q[:, 1], 0))
+    need = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(need, 9, mode="nearest"), 5, mode="nearest") * sstep(0.04, 0.16, sq)
+    print("tail moved out by", need.round(3).max())
+    tc = Curve(Q + need[:, None] * V(0, 1, 0))
 
     def tail(ns, nt, fine):
         s, th = np.linspace(0, 1, ns), np.linspace(0, TAU, nt + 1)
@@ -232,7 +250,8 @@ def scarf():
     if (face_normals(X, F) * (X[F].mean(1) - ref2.reshape(-1, 3)[F].mean(1))).sum() < 0:
         F = F[:, ::-1]
     across = lambda G, Q, side: ((G - Q[:, None]) * side[:, None]).sum(-1)
-    t.high = dict(P=X, T=F, N=smooth_normals(X, F), rest=np.stack([S2.ravel() * tc.len, across(*(lambda r: (r[0], r[4], r[5]))(tail(420, 220, True))).ravel(), np.sin(H2).ravel()], 1))
+    t.high = dict(P=X, T=F, N=smooth_normals(X, F), rest=np.stack([S2.ravel() * tc.len, across(*(lambda r: (r[0], r[4], r[5]))(tail(420, 220, True))).ravel(), np.sin(H2).ravel()], 1), grid=(420, 221))
+    t.info["at"] = ("al", tc.len, "ar", TAU)
     t.attr["rest"] = np.stack([t.attr["al"], across(G, Q, side).ravel(), np.sin(H).ravel()], 1)
     e = G[-1]
     n = len(e) - 1

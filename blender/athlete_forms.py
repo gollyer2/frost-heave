@@ -10,7 +10,7 @@ _lz = [0.27, 0.300, 0.330, 0.370, 0.430, 0.500, 0.580, 0.680, 0.780, 0.860, 0.92
 
 FORMS = dict(
     # a big heavy man: barrel chest, belly hanging over a belt that dips in front, thick arms and thighs
-    stout=dict(front=[.058, .064, .074, .084, .088, .084, .104, .118, .106, .080, .058, .040, .028, .020, .017, .017, .010, .003, 0],
+    stout=dict(front=[.058, .064, .073, .081, .084, .085, .098, .117, .107, .080, .058, .040, .028, .020, .017, .017, .010, .003, 0],
                side=[.038, .041, .046, .050, .050, .048, .054, .057, .052, .044, .036, .027, .018, .014, .014, .015, .009, .003, 0],
                back=[.034, .037, .041, .041, .038, .036, .040, .043, .044, .042, .038, .031, .021, .014, .011, .009, .005, .001, 0],
                sag=[-.026, -.028, -.031, -.036, -.042, -.044, -.040, -.028, -.013, -.004, 0, 0, 0, 0, 0, 0, 0, 0, 0], hem=-.006,
@@ -44,6 +44,8 @@ def push(X, W, f):
         e = e / np.maximum(n, 1e-6)[:, None]
         g = pchip(_ad, f["arm"])(np.clip(t * ARM_C.len, 0, 0.6)) * sstep(0.004, 0.030, n)
         g = g * (1 - 0.40 * sstep(0.0, 0.9, -e[:, 0]))
+        M, W0 = K.hand_axes("L")
+        g = g * sstep(-0.116, -0.178, ((q - W0) @ M)[:, 1])                                 # nothing grows inside the cuff of the mitt
         wa = np.clip(w("UpperArm" + sd, "LowerArm" + sd, "Hand" + sd, "Fingers" + sd, "Thumb" + sd), 0, 1)[:, None]
         D = D * (1 - wa) + wa * (e * g[:, None]) * k
         # leg: outwards, to the front and to the back, hardly to the inside where the thighs already meet
@@ -69,11 +71,33 @@ def _along(C, X, n=160):
     return t[i0] + (t[i1] - t[i0]) * u, P[i0] + d * u[:, None]
 
 
+def stiff(P, D):
+    """Wood, iron and small leather tabs do not stretch: the best turn and shift instead of the free movement D."""
+    Q = P + D
+    a, b = P.mean(0), Q.mean(0)
+    U, _, Vt = np.linalg.svd((P - a).T @ (Q - b))
+    R = (U @ np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]) @ Vt)
+    return (P - a) @ R + b - P
+
+
+HARD = [("buckle", "buckle_pin")] + [(f"toggle{i}",) for i in range(4)] + [(f"tab{i}{c}",) for i in range(4) for c in "ab"]
+
+
 def shape(parts, names=("stout",)):
     """Gives Body and Scarf the shape keys."""
     J = [p for p in parts if p.name == "jacket"][0]
     for name in names:
         f = FORMS[name]
+        still = {}
+        for g in HARD:                                    # parts that move as one
+            q = [p for p in parts if p.name in g]
+            if q:
+                P = np.concatenate([p.P for p in q])
+                D = stiff(P, np.concatenate([push(p.P, p.W, f) for p in q]))
+                if g[0] == "buckle":                       # stays in front of the cloth that bulges round it
+                    D = D + V(0, -0.0045, 0)
+                for p, d in zip(q, np.split(D, np.cumsum([len(p.P) for p in q])[:-1])):
+                    still[p.name] = d
         tree = cKDTree(J.P)
         DJ = push(J.P, J.W, f)
         for p in parts:
@@ -84,7 +108,7 @@ def shape(parts, names=("stout",)):
                 g = np.exp(-((d - d[:, :1]) / 0.045)**2)
                 D = (DJ[i] * g[..., None]).sum(1) / g.sum(1)[:, None]
             else:
-                D = push(p.P, p.W, f)
+                D = still[p.name] if p.name in still else push(p.P, p.W, f)
             if np.abs(D).max() < 1e-5:
                 D = np.zeros_like(D)
             n0, n1 = smooth_normals(p.P, p.T), smooth_normals(p.P + D, p.T)

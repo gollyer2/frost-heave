@@ -53,7 +53,9 @@ def ring_band(name, brush, section, zc, nu, fine, C=CAP_C, R=CAP_R, bumps=None, 
     P2, F = X2.reshape(-1, 3), split(grid_faces(fine[0] + 1, fine[2] + 1))
     if (face_normals(P2, F) * (P2[F].mean(1) - mid2.reshape(-1, 3)[F].mean(1))).sum() < 0:
         F = F[:, ::-1]
-    p.high = dict(P=P2, T=F, N=smooth_normals(P2, F), rest=np.stack([H2.ravel(), S2.ravel(), X2[..., 2].ravel()], 1))
+    p.high = dict(P=P2, T=F, N=smooth_normals(P2, F), rest=np.stack([H2.ravel(), S2.ravel(), X2[..., 2].ravel()], 1), grid=(fine[0] + 1, fine[2] + 1))
+    p.attr["gu"], p.attr["gv"] = H.ravel(), S.ravel()
+    p.info["at"] = ("gu", TAU, "gv", 1.0)
     return p
 
 
@@ -83,10 +85,23 @@ def strap(name, brush, zc, a0, width, over, thick=0.0032, nu=34, extra=0.0008):
     G = np.stack([V(0, 0.018, 0) + o * (r + h * thick)[:, None] + Z3 * (zc(c) + w * width)[:, None] for w, h in prof], 1)
     p = sheet(name, brush, G, G - o[:, None] * 0.03, None, al=np.repeat(c[:, None] * 0.12, 6, 1), ac=np.repeat(np.array([[q[0] for q in prof]]), nu, 0))
     p.info["r"] = (c, r)
+    G2 = np.stack([G[:, 5], G[:, 0]], 1)                  # the inner side, only where the strap stands off the temples
+    q = []
+    for k, i in enumerate((slice(0, 7), slice(nu - 7, nu))):
+        q.append(sheet(f"{name}_in{k}", brush, G2[i], G2[i] + o[i][:, None] * 0.03, None, al=np.repeat(c[i][:, None] * 0.12, 2, 1), ac=np.repeat(np.array([[0.30, -0.30]]), 7, 0)))
+        q[-1].density = 0.5
+    p.info["inner"] = q
     return p
 
 
 # ---------------------------------------------------------------- goggles
+
+def disc(P, c, n, r):
+    """Everything in front of the round plate at c that looks along n."""
+    d = [P[i] - c[i] for i in range(3)]
+    t = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]
+    return np.maximum(np.sqrt(np.maximum(d[0]**2 + d[1]**2 + d[2]**2 - t * t, 0)) - r, -t)
+
 
 def goggles(tag, c, n, R, rim, cup, depth, brass, wing=None, dome=0.0055, bridge=0.0075):
     """Leather cups with metal rims and dark glass. c: middle of the left rim, n: where it looks, R: its radius."""
@@ -98,10 +113,13 @@ def goggles(tag, c, n, R, rim, cup, depth, brass, wing=None, dome=0.0055, bridge
         v.add(lambda P: sd_cone(P, (c - n * depth) * s, (c - n * 0.0055) * s, R + cup, R + 0.0030), 0.004)
     if wing is not None:
         v.add(lambda P: sd_flat((np.abs(P[0]), P[1], P[2]), c + V(R * 0.55, 0.012, 0), wing, R * 0.70, 0.0125, unit(np.cross(wing - c, Z3)), 0.36), 0.010)
-    v.add(lambda P: sd_cone(P, V(-0.010, c[1] - 0.004, c[2] + R * 0.28), V(0.010, c[1] - 0.004, c[2] + R * 0.28), bridge, bridge), 0.010)
+        v.add(lambda P: sd_flat((np.abs(P[0]), P[1], P[2]), c + V(R * 0.40, 0.024, 0), wing + V(-0.0085, 0.006, 0), R * 0.62, 0.0108, unit(np.cross(wing - c, Z3)), 0.62), 0.006)     # padding against the temple, no gap to look through
+    v.add(lambda P: sd_cone(P, V(-0.010, c[1] + 0.0015, c[2] + R * 0.28), V(0.010, c[1] + 0.0015, c[2] + R * 0.28), bridge, bridge), 0.010)
     w = Waves(31, 0.03, 3, 9)
     X = np.stack(np.broadcast_arrays(*v.box(v.lo, v.lo + v.h * (v.n - 1))[1]), -1)
     v.D -= (0.0010 * w(X.reshape(-1, 3)).reshape(v.D.shape)).astype(np.float32)
+    for s in (V(1, 1, 1), k):                             # the rims lie on top, no leather runs over them
+        v.cut(lambda P: disc(P, (c + n * 0.0002) * s, n * s, R + rim + 0.0010), 0.001)
     for s in (V(1, 1, 1), k):                             # the glass sits in a hole
         v.cut(lambda P: sd_cone(P, (c - n * 0.004) * s, (c + n * 0.05) * s, R - 0.001, R - 0.001), 0.002)
     v.blur(1)
@@ -148,7 +166,7 @@ def head_you():
     P = P - s.grad(P) * (0.0055 * sstep(0.034, 0.010, h))[:, None]
     ph = np.arctan2(P[:, 0], -(P[:, 1] - 0.02))
     X = P + s.grad(P) * (0.0040 * Waves(12, 0.085, 3, 10)(P))[:, None]
-    X = X + sstep(0.03, 0.14, h)[:, None] * V(0.006, 0.026, -0.010)                       # it leans back a little
+    X = X + sstep(0.03, 0.14, h)[:, None] * V(0.005, 0.012, -0.004)                       # it leans back a little
     X = drape(X, T, skull, pin, (1.16, 1.07), Z3, 0.0040, 0.012 + 0.026 * sstep(0.03, 0.12, h), 0.3, 0.0, 800, 1 / 200, grav=(0, 0.10, -0.55), bend=0.26, squeeze=0.6, leash=0.06)
     A = link(T, len(X))
     for _ in range(4):
@@ -173,10 +191,19 @@ def head_you():
     path = [(-0.055, -0.013), (0.055, -0.013), (0.062, -0.008), (0.062, 0.008), (0.055, 0.013), (-0.055, 0.013), (-0.062, 0.008), (-0.062, -0.008)]
     cu = Curve(np.array([f(x + 0.10, z * 1.12, 0.0052) for x, z in path]), closed=True)
     b.append(tube("strapYou_buckle", "steel", cu, np.linspace(0, 1, 17), np.full(17, 0.0022), 5, V(0, 1, 0)))
-    return on_head([dome, brim] + g + [st] + b, "Head_You", "you")
+    return on_head([dome, brim] + g + [st] + st.info.pop("inner") + b, "Head_You", "you")
 
 
 # ---------------------------------------------------------------- Bruno
+
+def lock(tf, r, base, flow, up, L, W, H, lift, curl, lean, sbend=0.0, part=0.17):
+    """A tuft that splits into three thin wavy locks."""
+    flow, up = unit(np.asarray(flow, float)), np.asarray(up, float)
+    sd = unit(np.cross(unit(up - flow * (up @ flow)), flow))
+    for k in (-1, 0, 1):
+        j = r.uniform(-1, 1, 5)
+        tf.add(base + sd * k * W * 0.27, flow + sd * (k * part + 0.07 * j[0]), up, L * (1 - 0.13 * abs(k) + 0.15 * j[1]), W * (0.60 + 0.08 * j[2]), H * (0.86 - 0.10 * abs(k)), lift + 0.02 * j[3], curl + 0.05 * j[3] - 0.02 * abs(k), lean + 0.09 * k + 0.10 * j[4], sbend + 0.10 * j[0])
+
 
 def fur(name, brush, tf, target, h=0.0030, k=0.006, core=None, lo=None, hi=None, hide=None, dirs=None, iso=0.0):
     v = tf.volume(h, k, lo=lo, hi=hi)
@@ -213,16 +240,19 @@ def head_bruno():
     band.mat = "dye"
     # fur round the forehead, turned up
     tf = Tufts()
-    for row, (z0, n, L, W, H_, out, tilt) in enumerate([(1.664, 30, 0.040, 0.028, 0.020, 0.0125, -0.50), (1.676, 32, 0.046, 0.027, 0.020, 0.0165, 0.30), (1.688, 34, 0.047, 0.026, 0.019, 0.0175, 0.95), (1.700, 31, 0.042, 0.025, 0.017, 0.0140, 1.60)]):
-        for i in range(n):
+    rise = lambda ph: -0.002 + 0.023 * math.cos(ph) + 0.005 * math.exp(-(wrap(ph) / 0.6)**2)
+    rows = [(1.6610, 38, 0.036, 0.0205, 0.0140, 0.0085, -0.42), (1.6665, 40, 0.046, 0.0205, 0.0150, 0.0150, -0.26), (1.6750, 42, 0.053, 0.0205, 0.0155, 0.0180, -0.08), (1.6840, 42, 0.053, 0.0205, 0.0155, 0.0180, 0.24), (1.6930, 40, 0.050, 0.0205, 0.0150, 0.0150, 0.56), (1.7000, 38, 0.042, 0.0205, 0.0140, 0.0085, 0.80)]
+    for row, (z0, n, L, W, H_, out, tilt) in enumerate(rows):
+        for i in range(n):                                # the nap runs one way round, as on a sewn strip, in soft waves
             j = r.uniform(-1, 1, 8)
-            ph = (i + 0.5 * (row % 2) + 0.30 * j[0]) / n * TAU
-            z = z0 - 0.007 + 0.019 * math.cos(ph) + 0.0035 * j[1]
+            ph = (i + 0.5 * (row % 2) + 0.42 * j[0]) / n * TAU
+            z = z0 + rise(ph) + 0.0040 * j[1]
             o = V(math.sin(ph), -math.cos(ph), 0)
-            b = head_ring(ph, z, out - 0.010, C, R)
-            f = Z3 * (tilt + 0.22 * j[2]) + o * (0.62 + 0.15 * j[7]) + np.cross(Z3, o) * (0.55 + 0.40 * j[3])
-            tf.add(b, f, o, L * (1 + 0.22 * j[4]), W * (1 + 0.20 * j[5]), H_, 0.10, 0.12, 0.20 * j[6], 0.10 * j[2])
-    bandfur = fur("bruno_fur", "fur", tf, 2300, h=0.0026, k=0.005, core=lambda P: sd_torus(P, V(0, C[1], 1.681), np.stack([V(1, 0, 0), V(0, 0.990, -0.139), V(0, 0.139, 0.990)]), 0.1155, 0.1395, 0.0170), lo=(-0.16, -0.17, 1.625), hi=(0.16, 0.20, 1.770),
+            b = head_ring(ph, z, out - 0.0040, C, R)
+            sw = 0.34 * math.sin(5 * ph + 0.6 + 0.5 * row) + 0.22 * math.sin(11 * ph + 2 - 0.7 * row)
+            f = Z3 * (tilt + 0.75 * sw + 0.20 * j[2]) + o * (0.10 + 0.13 * j[7]) + np.cross(Z3, o) * 0.86
+            lock(tf, r, b, f, o, L * (1 + 0.30 * j[4]), W * (1 + 0.22 * j[5]), H_, 0.06, -0.04 + 0.07 * j[7], 0.22 * j[6], 0.12 * j[2])
+    bandfur = fur("bruno_fur", "fur", tf, 2300, h=0.0022, k=0.003, core=lambda P: sd_torus(P, V(0, C[1], 1.681), np.stack([V(1, 0, 0), V(0, 0.987, -0.160), V(0, 0.160, 0.987)]), 0.1165, 0.1405, 0.0215), lo=(-0.17, -0.18, 1.620), hi=(0.17, 0.21, 1.775),
                   hide=lambda c: np.hypot(c[:, 0] / 0.1120, (c[:, 1] - C[1]) / 0.1360) > 1.0, dirs=[(math.sin(a), -math.cos(a), 0.15) for a in np.arange(6) * TAU / 6])
     # flaps over the ears, leather outside, fur at the edges
     out = [dome, but, band, bandfur]
@@ -242,7 +272,7 @@ def head_bruno():
     v.blur(1)
     fl = carve("bruno_flapL", "flap", v, 380, dirs=[(1, 0, 0), (-1, 0, 0), (0, -1, 0), (0, 1, 0)], even=2e-4, cutaway=lambda c: c[:, 2] < 1.700)
     tf = Tufts()
-    m = 25
+    m = 44
     for i in range(m):                                    # round the rim: down the front, along the bottom, up the back
         j = r.uniform(-1, 1, 6)
         u = (i + 0.5 + 0.12 * j[5]) / m
@@ -256,22 +286,22 @@ def head_bruno():
         c, w = flapc.at(t), float(wide(t))
         b = c + V(-0.0045, sd * w * 0.93, -dn * w * 0.93)
         d = V(0.20 + 0.20 * j[0], sd * 0.9 + 0.2 * j[4], -0.62 - 0.75 * dn + 0.25 * j[3])
-        tf.add(b - unit(d) * 0.012, d, V(1, 0, 0), 0.040 * (1 + 0.20 * j[1]), 0.026 * (1 + 0.15 * j[2]), 0.018, 0.08, -0.05 + 0.08 * j[3], 0.22 * j[4])
-    ff = fur("bruno_flapfurL", "fur", tf, 720, h=0.0028, dirs=[(1, 0, 0), (-1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1)])
+        lock(tf, r, b - unit(d) * 0.012, d, V(1, 0, 0), 0.038 * (1 + 0.28 * j[1]), 0.0180 * (1 + 0.20 * j[2]), 0.0145, 0.08, -0.05 + 0.10 * j[3], 0.26 * j[4])
+    ff = fur("bruno_flapfurL", "fur", tf, 720, h=0.0024, k=0.003, dirs=[(1, 0, 0), (-1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1)])
     out += [fl, ff]
     out += [fl.mirror("bruno_flapR", SWAP) if False else mirror_head(fl, "bruno_flapR"), mirror_head(ff, "bruno_flapfurR")]
     # moustache over the neck-warmer
     tf = Tufts(13)
-    tip = V(0.0720, -0.1130, 1.5400)                      # every strand of one side ends at the same place, which turns up a little
+    tip = V(0.0730, -0.1140, 1.5385)                      # every strand of one side ends at the same place, which turns up a little
     for sg in (1, -1):
-        for x, y, z, W, H_, li, tx, tz in [(0.004, -0.1465, 1.5810, 0.034, 0.028, 0.22, 0.000, 0.000), (0.004, -0.1500, 1.5690, 0.036, 0.030, 0.10, -0.005, -0.005), (0.010, -0.1500, 1.5760, 0.032, 0.026, 0.20, 0.001, 0.004), (0.002, -0.1470, 1.5600, 0.030, 0.026, -0.04, -0.016, -0.007)]:
+        for x, y, z, W, H_, li, tx, tz in [(0.004, -0.1465, 1.5810, 0.034, 0.028, 0.26, 0.000, 0.001), (0.004, -0.1500, 1.5690, 0.036, 0.030, 0.12, -0.002, -0.001), (0.010, -0.1500, 1.5760, 0.032, 0.026, 0.24, 0.002, 0.002), (0.002, -0.1470, 1.5600, 0.031, 0.026, -0.10, -0.006, -0.002)]:
             m_ = V(sg, 1, 1)
             a_, e_ = V(x, y, z), tip + V(tx, 0, tz)
             up = unit(V(0.25, -1, 0.15))
             f = unit(e_ - a_)
             sd = np.cross(unit(up - f * (up @ f)), f)
             L = float(np.linalg.norm(e_ - a_))
-            cu = Curve([a_, a_ + (e_ - a_) * 0.35 + V(0.004, -0.004, li * 0.030), a_ + (e_ - a_) * 0.72 + V(0.002, -0.003, li * 0.012 - 0.006), e_, e_ + V(0.010, 0.004, 0.0075)])
+            cu = Curve([a_, a_ + (e_ - a_) * 0.35 + V(0.004, -0.004, li * 0.030), a_ + (e_ - a_) * 0.72 + V(0.002, -0.003, li * 0.012 - 0.006), e_, e_ + V(0.0090, 0.003, 0.0060), e_ + V(0.0125, 0.005, 0.0150)])
             t = np.linspace(0, 1, 13)
             P = cu.at(t) * m_
             T_ = unit(np.gradient(P, axis=0))
@@ -287,7 +317,7 @@ def head_bruno():
     H = fetch("head")
     zs = lambda ph: 1.6430 + 0.020 * sstep(0.75, 1.5, np.minimum(ph, TAU - ph))
     st = strap("strapBruno", "strap", zs, math.radians(49), 0.0170, H, nu=30)
-    return on_head(out + [mo] + g + [st], "Head_Bruno", "bruno")
+    return on_head(out + [mo] + g + [st] + st.info.pop("inner"), "Head_Bruno", "bruno")
 
 
 def mirror_head(p, name):
