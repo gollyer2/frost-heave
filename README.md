@@ -23,7 +23,10 @@ Some of the tools that make those models and sounds were not started from nothin
 
     npm test                              # rules, catching, collisions, scoring, computer players
     node tools/bout.ts person bruno 200   # how hard a rival is, in numbers
-    node tools/whole.mjs                  # plays the whole game by itself, about ten minutes, with pictures
+    node tools/whole.mjs                  # plays the whole game by itself, about a quarter of an hour, with pictures
     node tools/ff.mjs NAME "steps"        # drives the Firefox that is installed
+    node tools/pack.mjs                   # builds the game, packs it and checks the zip
+    node tools/frame.mjs                  # plays that zip from an empty folder, inside a frame of another page
+    node tools/page.mjs                   # takes the pictures in page/ out of the running game (page.mjs gif: the moving cover, needs ffmpeg)
 
-The last two need `npm run dev`.
+`whole.mjs` and `page.mjs` need `npm run dev`, `ff.mjs` needs `npm run preview` or an address of its own.

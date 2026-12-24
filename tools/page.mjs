@@ -1,6 +1,7 @@
 // Takes the pictures for the game's page out of the running game (npm run dev):  node tools/page.mjs [cover 1 2 3 4 5]   ->  page/
 // To choose a moment:  SCAN=9 EVERY=0.1 SEED=7 node tools/page.mjs 1   ->  nine moments on one sheet, shots/film/page_1.jpg (SKIP=2: from two seconds later on)
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
@@ -13,6 +14,12 @@ const DUEL = async ({ who, seed, wit = 0.4, hand }) => {
 };
 // Nothing is being announced, and there is one ball.
 const CLEAN = '(m) => m.balls.length === 1 && !fh.app.shout.classList.contains("in") && !fh.app.under.classList.contains("in") && m.phase === "rally"';
+// The bank with the name in it, and a ball in front that has been caught nine times.
+const COVER = async (after) => {
+  document.querySelector('#ui').style.visibility = 'hidden'; await run(after); const { BallView } = await import('/src/draw/ball.ts'), { dyeOf } = await import('/src/draw/dyes.ts'), THREE = fh.stage.cam.constructor, w = fh.world, cam = fh.stage.cam;
+  const b = new BallView(w.sun), dyes = [dyeOf('you'), dyeOf('oda')]; w.scene.add(b.group); b.group.visible = true; b.fresh(); b.set(9, [0, 1, 0, 1, 0, 1, 0, 1, 0], dyes); for (let i = 0; i < 90; i++) b.update(1.05, 0.53, 6.4, 1 / 60); b.mesh.quaternion.set(0.35, 0.5, 0.2, 0.76).normalize(); b.update(1.05, 0.53, 6.4, 0);
+  fh.camera.mode = 'free'; cam.position.set(-0.05, 1.84, 1.9); cam.fov = 38; cam.updateProjectionMatrix(); cam.lookAt(-0.05, 1.23, 10); cam.updateMatrixWorld(); // High enough for the ball to lie under the letters.
+};
 // The match goes to nine points, and its last ball is shown again. Stops so many seconds after the start of the replay, or after the moment it strikes.
 const AGAIN = async ({ hit, after, bare }) => {
   fh.play.match.target = 9; for (let i = 0; i < 9000 && !fh.app.film; i++) { await run(1 / 60); if (fh.app.ui.open) return 'NO REPLAY ' + fh.play.match.score.join(' : '); }
@@ -20,11 +27,9 @@ const AGAIN = async ({ hit, after, bare }) => {
   return `${fh.play.match.score.join(' : ')}, ${JSON.stringify(seen.filter((e) => e.t === 'point').pop())}, thrown at ${g.reel.thrown}, struck at ${g.reel.struck}, now at ${g.n}, ends at ${g.end}`;
 };
 const SHOTS = {
-  cover: { size: [1260, 1000], save: SAVE(), async play() {
-    document.querySelector('#ui').style.visibility = 'hidden'; await run(2.45); const { BallView } = await import('/src/draw/ball.ts'), { dyeOf } = await import('/src/draw/dyes.ts'), THREE = fh.stage.cam.constructor, w = fh.world, cam = fh.stage.cam;
-    const b = new BallView(w.sun), dyes = [dyeOf('you'), dyeOf('oda')]; w.scene.add(b.group); b.group.visible = true; b.fresh(); b.set(9, [0, 1, 0, 1, 0, 1, 0, 1, 0], dyes); for (let i = 0; i < 90; i++) b.update(1.05, 0.53, 6.4, 1 / 60); b.mesh.quaternion.set(0.35, 0.5, 0.2, 0.76).normalize(); b.update(1.05, 0.53, 6.4, 0);
-    fh.camera.mode = 'free'; cam.position.set(-0.05, 1.84, 1.9); cam.fov = 38; cam.updateProjectionMatrix(); cam.lookAt(-0.05, 1.23, 10); cam.updateMatrixWorld(); // High enough for the ball to lie under the letters.
-  } },
+  cover: { size: [1260, 1000], save: SAVE(), play: COVER, arg: 2.45 },
+  // The same as a small moving picture: the letters hit the bank, then you do. node tools/page.mjs gif (needs ffmpeg)
+  gif: { only: true, size: [1260, 1000], save: SAVE(), play: COVER, arg: 0.35, film: { every: 0.06, n: 66, wide: 630, hold: 1.6 } },
   // A heavy ball comes at you, as you see it when you play.
   1: { save: SAVE({ heaviest: 7 }), duel: { who: 'bruno', seed: 5 }, arg: +(process.env.AT ?? 0.6), async play(after) { const r = await until((m) => m.score[0] + m.score[1] >= 7 && Math.min(...m.score) > 1 && m.balls.some((b) => b.state === 'fly' && b.by === 1 && b.value >= 6 && b.z > -1.5 && b.z < 0.4)); await run(after); return r; } },
   // The rival is thrown back, as the replay shows it.
@@ -52,6 +57,11 @@ for (const name of want) {
     // Plays on until that is so, at most two minutes.
     window.until = async (is) => { for (let i = 0; i < 7200; i++) { await run(1 / 60); if (fh.app.where === 'after' && fh.play.match.t > 9 && !fh.app.shout.classList.contains('in')) return 'OVER'; if (is(fh.play.match)) return `after ${(i / 60).toFixed(1)} s, ${fh.play.match.score.join(' : ')}, ball ${Math.max(0, ...fh.play.match.balls.map((b) => b.value))}`; } return 'NEVER'; }; });
   await page.evaluate((c) => { window.clean = eval(c); }, CLEAN); if (s.duel) await page.evaluate(DUEL, { ...s.duel, seed: +(process.env.SEED ?? s.duel.seed) }); const said = await page.evaluate(s.play, s.arg); if (said) console.log(name, said);
+  if (s.film) {
+    const { every, n, wide, hold } = s.film, path = `page/${name === 'gif' ? 'cover' : name}.gif`, ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(1 / every), '-i', '-', '-vf', `scale=${wide}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${process.env.COLOURS ?? 128}:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, '-final_delay', String(Math.round(hold * 100)), path], { stdio: ['pipe', 'inherit', 'inherit'] });
+    for (let i = 0; i < n; i++) { await page.evaluate((e) => run(e), every); if (!ff.stdin.write(await page.screenshot({ type: 'png' }))) await new Promise((f) => ff.stdin.once('drain', f)); }
+    ff.stdin.end(); await new Promise((f) => ff.on('close', f)); console.log(path, `${(statSync(path).size / 1e6).toFixed(1)} MB`); await page.close(); continue;
+  }
   if (process.env.SCAN) {
     if (process.env.SKIP) await page.evaluate((s) => run(s), +process.env.SKIP); const pics = []; for (let i = 0; i < +process.env.SCAN; i++) { if (i) await page.evaluate((e) => run(e), +(process.env.EVERY ?? 0.1)); await page.waitForTimeout(120); await page.evaluate(() => fh.app.frame(window.T)); pics.push((await page.screenshot({ type: 'jpeg', quality: 88 })).toString('base64')); }
     const sheet = await page.evaluate(async (pics) => { const im = await Promise.all(pics.map(async (b) => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + b; await i.decode(); return i; })), W = 860, H = Math.round((W * im[0].height) / im[0].width), c = document.createElement('canvas'); c.width = W * 3; c.height = H * Math.ceil(im.length / 3); const g = c.getContext('2d'); im.forEach((i, k) => { g.drawImage(i, (k % 3) * W, Math.floor(k / 3) * H, W, H); g.font = '600 22px sans-serif'; g.fillStyle = '#c2185b'; g.fillText(String(k), (k % 3) * W + 8, Math.floor(k / 3) * H + 24); }); return c.toDataURL('image/jpeg', 0.9); }, pics);
