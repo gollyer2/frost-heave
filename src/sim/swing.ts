@@ -13,6 +13,7 @@ export function seen(a: Athlete, b: { x: number; z: number }) {
 /** Can the mitts get to it now, if they are free? */
 export function inReach(a: Athlete, b: Ball): boolean {
   const { front, side } = seen(a, b), r = radius(b.value);
+  if (b.wait > 0) return Math.hypot(front, side) <= r + armTo(a, b.y, r); // it hangs there: mitts reach as far to the front as to the side
   return front <= BODY.r + r + 0.02 && front >= -CATCH.behind && Math.abs(side) <= r + armTo(a, b.y, r);
 }
 
@@ -20,8 +21,10 @@ export function inReach(a: Athlete, b: Ball): boolean {
 export function armTo(a: Athlete, y: number, r: number): number {
   if (isSliding(a)) return y <= CATCH.slideHigh ? CATCH.slideReach : -9;
   if (inAir(a)) return y - r >= a.y + 0.05 && y <= a.y + CATCH.high + 0.1 ? CATCH.reach : -9;
-  return y > CATCH.high ? -9 : y - r >= CATCH.low ? CATCH.reach : CATCH.stoop;
+  return armAt(y, r);
 }
+/** The same for whoever just stands there. */
+export const armAt = (y: number, r: number): number => (y > CATCH.high ? -9 : y - r >= CATCH.low ? CATCH.reach : CATCH.stoop);
 
 /** Does the ball strike the body on its way from where it was a step ago? */
 export function strikes(a: Athlete, b: Ball, dt: number): boolean {

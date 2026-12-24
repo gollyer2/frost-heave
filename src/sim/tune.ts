@@ -61,11 +61,15 @@ export const POINTS = { most: 9, target: 15 };
 
 /** Special snowballs. */
 export const POWER = {
-  need: 3, // perfect catches for one
-  echo: 0.6, // seconds until the same throw comes again
+  need: 3, // parts of a charge: every catch fills one, a perfect catch two
+  grow: 3, from: 2, step: 2, // an Avalanche Snowball gains so many points on its way, the first after `from` metres, the others `step` metres apart
+  roll: 1.08, // gets faster by this much with every one of them
+  shove: 2.5, // and pushes whoever catches it this much further
+  ice: 25, // ice flies at least this fast at once, however light it is and however you let go
+  back: 0.6, // and comes off the bank with this part of it
+  echo: 1.1, // seconds until the same throw comes a second time: enough to get from one corner to the other, if you set off at once
   beat: 0.7, // a Time Snowball hangs in the air this long; it ticks at the start and half way
-  rush: 2, // and flies on this much faster
-  banks: 3, // a Crystal Snowball breaks when it meets a bank for the third time
+  rush: 1.6, // and flies on this much faster
 };
 
 export const REST = { hit: 2.4, past: 1.6 };
