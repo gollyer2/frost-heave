@@ -7,3 +7,4 @@ blender/work/
 *.blend1
 *.log
 __pycache__/
+.claude/

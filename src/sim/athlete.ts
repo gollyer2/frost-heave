@@ -1,5 +1,5 @@
 import { ahead, clamp, type Side } from './court.ts';
-import { BODY, COURT, JUMP, PUSH, RUN, SLIDE } from './tune.ts';
+import { BODY, COURT, FALL, JUMP, PUSH, REST, RUN, SLIDE } from './tune.ts';
 
 export interface Input {
   /** Running, along the axes of the court. */
@@ -26,6 +26,15 @@ export interface Swing {
   serve: boolean;
 }
 
+/** On the way into the bank and out again. */
+export interface Fall {
+  /** Seconds in the air, from where to where. */
+  T: number; x0: number; y0: number; z0: number; x1: number; z1: number;
+  /** How high the way goes up in between. */
+  rise: number;
+  stage: 'fly' | 'lie' | 'climb';
+}
+
 export interface Athlete {
   side: Side;
   x: number; y: number; z: number;
@@ -42,14 +51,15 @@ export interface Athlete {
   /** Metres still to be pushed back, and the time that takes. */
   push: number; pushT: number; pushAll: number;
   swing: Swing | null;
+  fell: Fall | null;
   perfects: number;
 }
 
 export function newAthlete(side: Side): Athlete {
-  return { side, x: 0, y: 0, z: side === 0 ? 6 : -6, vx: 0, vy: 0, vz: 0, slide: -1, slideX: 0, slideZ: 0, slideWait: 0, lastX: side === 0 ? 1 : -1, lastZ: 0, hands: 'free', handsT: 0, push: 0, pushT: 0, pushAll: 0, swing: null, perfects: 0 };
+  return { side, x: 0, y: 0, z: side === 0 ? 6 : -6, vx: 0, vy: 0, vz: 0, slide: -1, slideX: 0, slideZ: 0, slideWait: 0, lastX: side === 0 ? 1 : -1, lastZ: 0, hands: 'free', handsT: 0, push: 0, pushT: 0, pushAll: 0, swing: null, fell: null, perfects: 0 };
 }
 
-export type MoveEvent = { t: 'slide'; side: Side } | { t: 'jump'; side: Side } | { t: 'land'; side: Side };
+export type MoveEvent = { t: 'slide' | 'jump' | 'land' | 'climb'; side: Side } | { t: 'fall'; side: Side; x: number; y: number; z: number; speed: number };
 
 const GRAVITY = (8 * JUMP.height) / JUMP.time ** 2;
 const EDGE = 0.1; // the slide starts faster than it ends
@@ -124,3 +134,32 @@ export const BACK = 0.35;
 export const room = (a: Athlete) => COURT.half - BACK - Math.abs(a.z);
 
 export const buriedBy = (a: Athlete) => a.push > PUSH.bury && room(a) < 1e-6;
+
+/** Knocks an athlete towards the bank behind them. drift is how far the ball takes them sideways. */
+export function knock(a: Athlete, drift: number): void {
+  const s = -ahead(a.side), wx = COURT.wide - 0.42, z1 = s * (COURT.half + FALL.deep), way = Math.abs(z1 - a.z);
+  const T = clamp(way / FALL.speed, FALL.least, FALL.most);
+  a.fell = { T, x0: a.x, y0: a.y, z0: a.z, x1: clamp(a.x + drift, -wx, wx), z1, rise: FALL.rise * clamp(way / 4, 0.1, 1), stage: 'fly' };
+  a.hands = 'down'; a.handsT = 0; a.slide = -1; a.swing = null; a.push = 0; a.vx = a.vz = a.vy = 0;
+}
+
+/** Seconds of being knocked over. True once back on the feet. */
+export function tumble(a: Athlete, dt: number, out?: { push(e: MoveEvent): unknown }): boolean {
+  const q = a.fell!, s = -ahead(a.side), rise = REST.hit - FALL.climb;
+  a.handsT += dt;
+  const t = a.handsT;
+  if (q.stage === 'fly') {
+    const u = clamp(t / q.T, 0, 1), x = a.x, z = a.z;
+    a.x = q.x0 + (q.x1 - q.x0) * u; a.z = q.z0 + (q.z1 - q.z0) * u; a.y = q.y0 * (1 - u) + 4 * q.rise * u * (1 - u) + 0.12 * u;
+    a.vx = (a.x - x) / dt; a.vz = (a.z - z) / dt;
+    if (u >= 1) { q.stage = 'lie'; out?.push({ t: 'fall', side: a.side, x: a.x, y: a.y, z: a.z, speed: Math.hypot(a.vx, a.vz) }); a.vx = a.vz = 0; }
+  } else if (q.stage === 'lie') {
+    if (t >= rise) { q.stage = 'climb'; out?.push({ t: 'climb', side: a.side }); }
+  } else {
+    const u = clamp((t - rise) / FALL.climb, 0, 1), e = u * u * (3 - 2 * u);
+    a.z = q.z1 + (s * (COURT.half - FALL.out) - q.z1) * e; a.y = 0.12 * (1 - e);
+  }
+  if (t < REST.hit) return false;
+  a.y = 0; a.z = s * (COURT.half - FALL.out); a.fell = null; a.hands = 'free'; a.handsT = 0;
+  return true;
+}

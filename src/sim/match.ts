@@ -1,4 +1,4 @@
-import { buriedBy, inAir, isSliding, move, newAthlete, type Athlete, type Input } from './athlete.ts';
+import { buriedBy, inAir, isSliding, knock, move, newAthlete, tumble, type Athlete, type Input } from './athlete.ts';
 import { fly, launch, newBall, type Ball, type Kind } from './ball.ts';
 import { ahead, other, right, type Side } from './court.ts';
 import { highEnough, inReach, kindOf, lateFor, newSwing, orbit, orbitHeight, seen, strikes, turn } from './swing.ts';
@@ -9,7 +9,8 @@ export type Why = 'hit' | 'past' | 'buried' | 'crumbled';
 type Of<K extends string, O> = K extends string ? { t: K } & O : never;
 
 export type MatchEvent =
-  | Of<'pack' | 'layer' | 'miss' | 'slide' | 'jump' | 'land', { side: Side; value?: number }>
+  | Of<'pack' | 'layer' | 'miss' | 'slide' | 'jump' | 'land' | 'climb', { side: Side; value?: number }>
+  | { t: 'fall'; side: Side; x: number; y: number; z: number; speed: number }
   | { t: 'catch'; side: Side; perfect: boolean; slip: boolean; value: number; off: number }
   | { t: 'pass'; side: Side; turn: number; value: number }
   | { t: 'throw'; side: Side; kind: Kind; speed: number; clean: boolean; turn: number; value: number }
@@ -48,7 +49,7 @@ export class Match {
     this.t += DT; this.phaseT += DT;
     const inputs = [i0, i1] as const;
     this.down = [i0.down, i1.down];
-    for (const s of [0, 1] as const) move(this.a[s], inputs[s], DT, this.events);
+    for (const s of [0, 1] as const) if (this.a[s].hands === 'down') tumble(this.a[s], DT, this.events); else move(this.a[s], inputs[s], DT, this.events);
     for (const s of [0, 1] as const) this.hands(this.a[s], inputs[s]);
     for (const b of this.balls) if (b.state === 'fly' || b.state === 'stuck') this.flight(b);
     this.balls = this.balls.filter((b) => b.state !== 'gone');
@@ -158,15 +159,13 @@ export class Match {
     b.state = 'gone';
     const a = this.a[lost];
     a.swing = null; a.push = 0;
-    this.to(a, full ? 'down' : 'free');
-    if (full) { a.slide = -1; a.vx = a.vz = 0; }
+    if (full) knock(a, why === 'hit' ? b.vx * 0.06 : 0); else this.to(a, 'free');
     this.rest = full ? REST.hit : REST.past;
     this.server = lost;
     if (this.score[by] >= this.target) { this.set('over'); this.events.push({ t: 'over', side: by }); } else this.set('point');
   }
 
   private nextServe(): void {
-    for (const a of this.a) if (a.hands === 'down') this.to(a, 'free');
     this.balls = [];
     this.set('serve');
     this.events.push({ t: 'serve', side: this.server });

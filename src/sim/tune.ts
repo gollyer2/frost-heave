@@ -58,6 +58,9 @@ export const POINTS = { most: 9, target: 15 };
 
 export const REST = { hit: 2.4, past: 1.6 };
 
+/** Knocked over: flies into the bank, lies there, climbs out again. */
+export const FALL = { speed: 13, least: 0.14, most: 0.68, rise: 0.5, deep: 0.3, climb: 1.1, out: 0.9 };
+
 const part = (value: number) => (Math.min(Math.max(value, 1), POINTS.most) - 1) / (POINTS.most - 1);
 
 export const radius = (value: number) => 0.16 + 0.39 * part(value);

@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import { NOISE } from './noise.ts';
+
+/** One kind of light: where the sun stands and what colours it and the sky have. */
+export interface Mood {
+  sun: [number, number, number]; sunCol: THREE.ColorRepresentation; sunPow: number;
+  up: THREE.ColorRepresentation; low: THREE.ColorRepresentation; fill: number;
+  zenith: THREE.ColorRepresentation; middle: THREE.ColorRepresentation; edge: THREE.ColorRepresentation; glow: THREE.ColorRepresentation;
+  haze: THREE.ColorRepresentation; hazeFar: number; exposure: number; stars: number;
+}
+
+export const MOODS = {
+  /** The stadium: clear, cold, late in the afternoon. */
+  day: { sun: [-0.78, 0.46, -0.46], sunCol: '#ffe2a0', sunPow: 7.8, up: '#9cc0ff', low: '#fff6ea', fill: 2.1, zenith: '#2a5fb8', middle: '#7fb0e8', edge: '#dfe9f5', glow: '#ffcf96', haze: '#c4d7ee', hazeFar: 420, exposure: 0.92, stars: 0 },
+  /** Behind the house, before anyone is up. */
+  dawn: { sun: [-0.72, 0.24, -0.65], sunCol: '#ffb48a', sunPow: 3.6, up: '#9aa8e6', low: '#d9c6da', fill: 1.2, zenith: '#4a63a8', middle: '#b4a7cf', edge: '#ffd7bd', glow: '#ffb488', haze: '#dcc6d6', hazeFar: 260, exposure: 0.9, stars: 0 },
+  /** The final: lanterns and northern lights. */
+  night: { sun: [-0.55, 0.62, -0.56], sunCol: '#a9c4ff', sunPow: 1.5, up: '#33508f', low: '#5a6a9c', fill: 1.15, zenith: '#050b22', middle: '#12224c', edge: '#2d4a78', glow: '#5fd6b0', haze: '#1c2d55', hazeFar: 300, exposure: 1.15, stars: 1 },
+} satisfies Record<string, Mood>;
+export type MoodName = keyof typeof MOODS;
+
+const SKY = /* glsl */ `
+uniform vec3 uSun,uZenith,uMiddle,uEdge,uGlow; uniform float uStars,uTime; varying vec3 vD;
+${NOISE}
+vec3 curtains(vec3 d){
+  float az=atan(d.x,-d.z), el=asin(clamp(d.y,-1.,1.)); vec3 s=vec3(0.);
+  for(int i=0;i<3;i++){ float k=float(i), u=az*(1.3+k*.4)+k*4.1;
+    float sway=vn(vec2(u+uTime*.02,k*7.+uTime*.012)), fold=vn(vec2(u*3.6-uTime*.035,k*3.+uTime*.03));
+    float hem=.22+k*.13+sway*.22+fold*.06, h=el-hem, on=smoothstep(.3,.75,vn(vec2(u*.9+9.,uTime*.02+k*5.)));
+    float ray=.55+.45*vn(vec2(u*26.+fold*7.,uTime*.24+k)), len=.09+.11*on;
+    s+=mix(vec3(.12,.95,.52),vec3(.42,.22,.95),clamp(h/len*.55,0.,1.))*(h<0.?exp(-h*h*3600.):exp(-h/len))*ray*on*(1.-k*.18); }
+  return s; }
+void main(){
+  vec3 d=normalize(vD); float h=max(d.y,0.), s=max(dot(d,uSun),0.);
+  vec3 c=mix(uEdge,uMiddle,1.-exp(-h*6.)); c=mix(c,uZenith,1.-exp(-h*1.9));
+  float az=max(dot(normalize(d.xz+1e-5),normalize(uSun.xz)),0.);
+  c=mix(c,uGlow,exp(-h*5.)*(.05+.6*az*az*az)*(1.-uStars*.8)); c+=uGlow*(pow(s,8.)*.25+pow(s,60.)*.5+pow(s,900.)*7.)*(1.-uStars*.85);
+  if(d.y>.02){ vec2 p=d.xz/(d.y+.2)*1.25+uTime*.0012; float w=fbm(p*vec2(.8,2.2)+fbm(p)*1.4); c=mix(c,mix(vec3(1.),uGlow*1.3,pow(s,3.)),smoothstep(.45,.85,w)*.5*smoothstep(.02,.3,d.y)*(1.-uStars*.9)); }
+  if(uStars>.01&&d.y>0.){ vec3 q=d*150.; float r=h31(floor(q)); c+=vec3(.75,.86,1.)*step(.988,r)*smoothstep(.45,0.,length(fract(q)-.5))*(.55+.45*sin(uTime*2.6+r*900.))*smoothstep(0.,.25,d.y)*uStars*1.3; c+=curtains(d)*uStars*.75*smoothstep(.02,.16,d.y); }
+  gl_FragColor=vec4(c,1.);
+}`;
+
+/** Sun, sky and the soft light that comes from it. */
+export class Light {
+  sun = new THREE.DirectionalLight(0xffffff, 1);
+  sky: THREE.Mesh;
+  fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  dir = new THREE.Vector3();
+  exposure = 1;
+  u = { uSun: { value: this.dir }, uZenith: { value: new THREE.Color() }, uMiddle: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uStars: { value: 0 }, uTime: { value: 0 } };
+  private scene: THREE.Scene;
+
+  constructor(scene: THREE.Scene, shadow: number) {
+    this.scene = scene;
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: SKY }));
+    this.sky.renderOrder = -10; this.sky.frustumCulled = false;
+    const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(shadow, shadow); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.018; s.shadow.radius = 3;
+    const c = s.shadow.camera; c.left = -13; c.right = 13; c.top = 11; c.bottom = -11; c.near = 10; c.far = 90;
+    scene.add(this.sky, s, s.target, this.fill);
+  }
+
+  set(name: MoodName) {
+    const m: Mood = MOODS[name];
+    this.dir.set(...m.sun).normalize();
+    this.sun.position.copy(this.dir).multiplyScalar(45); this.sun.color.set(m.sunCol); this.sun.intensity = m.sunPow;
+    this.fill.color.set(m.up); this.fill.groundColor.set(m.low); this.fill.intensity = m.fill;
+    this.u.uZenith.value.set(m.zenith); this.u.uMiddle.value.set(m.middle); this.u.uEdge.value.set(m.edge); this.u.uGlow.value.set(m.glow); this.u.uStars.value = m.stars;
+    this.scene.fog = new THREE.Fog(m.haze, 45, m.hazeFar); this.exposure = m.exposure;
+  }
+}

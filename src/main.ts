@@ -1,0 +1,23 @@
+import { STYLES, type RivalName } from './ai/styles.ts';
+import { Rival } from './ai/rival.ts';
+import { dyeOf } from './draw/dyes.ts';
+import { Dummy } from './draw/figure.ts';
+import { Stage, type QualityName } from './draw/stage.ts';
+import { World } from './draw/world.ts';
+import { Camera } from './game/camera.ts';
+import { Controls } from './game/input.ts';
+import { Play } from './game/play.ts';
+import './ui/style.css';
+
+const q = new URLSearchParams(location.search), canvas = document.querySelector('canvas')!;
+const stage = new Stage(canvas, (q.get('quality') as QualityName) ?? 'high'), world = new World(stage), camera = new Camera(stage.cam), controls = new Controls(canvas, stage.cam);
+const who = (q.get('rival') ?? 'bruno') as RivalName, bot = q.has('bot'), seed = +(q.get('seed') ?? 1);
+world.mood('day');
+const start = () => new Play(world, camera, bot ? null : controls, [{ figure: new Dummy(dyeOf('you')), dye: dyeOf('you'), brain: bot ? new Rival(0, { ...STYLES.oda, wit: 0.4 }, seed) : null }, { figure: new Dummy(dyeOf(who)), dye: dyeOf(who), brain: new Rival(1, STYLES[who], seed + 50) }], { first: 0 });
+let play = start();
+controls.live = !bot;
+const score = document.querySelector('#score')!;
+play.onEvent = (_, m) => { score.textContent = `${m.score[0]} : ${m.score[1]}`; };
+const loop = (now: number) => { play.frame(now); stage.render(now / 1000); requestAnimationFrame(loop); };
+if (!q.has('still')) requestAnimationFrame(loop);
+if (import.meta.env.DEV) Object.assign(window, { fh: { get play() { return play; }, stage, world, camera, controls, restart: () => { play.dispose(); world.clear(); play = start(); } } });
