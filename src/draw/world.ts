@@ -51,11 +51,15 @@ export class World {
   /** To the ice stadium by the lake, or to the yard behind the house. */
   go(where: 'lake' | 'yard') { this.here = where; this.stadium!.group.visible = where === 'lake'; this.yard!.group.visible = where === 'yard'; this.stage.light.hang((where === 'lake' ? this.stadium! : this.yard!).lamps); }
 
-  /** What shiny things mirror: the sky and the snow around. */
+  /** What shiny things mirror: the sky and the snow around. Painted once for every light, because that takes far longer than one picture. */
+  private mirrors: Partial<Record<MoodName, THREE.Texture>> = {}; private oven: THREE.PMREMGenerator | null = null;
   private mirror() {
-    const s = new THREE.Scene(), g = new THREE.PMREMGenerator(this.r), sky = this.stage.light.sky, p = sky.parent; s.add(sky); const f = new THREE.Mesh(new THREE.CircleGeometry(800, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: MOODS[this.light].low })); f.position.y = -40; s.add(f);
-    const t = g.fromScene(s, 0.01, 0.1, 1000).texture; p?.add(sky); g.dispose();
-    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m && (m.name === 'ice' || m.name === 'glass')) { m.envMap = t; m.envMapIntensity = m.name === 'glass' ? 1.4 : 0.9; m.needsUpdate = true; } });
+    const t = (this.mirrors[this.light] ??= this.bake());
+    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m && (m.name === 'ice' || m.name === 'glass') && m.envMap !== t) { if (!m.envMap) m.needsUpdate = true; m.envMap = t; m.envMapIntensity = m.name === 'glass' ? 1.4 : 0.9; } });
+  }
+  private bake(): THREE.Texture {
+    const s = new THREE.Scene(), g = (this.oven ??= new THREE.PMREMGenerator(this.r)), sky = this.stage.light.sky, p = sky.parent; s.add(sky); const f = new THREE.Mesh(new THREE.CircleGeometry(800, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: MOODS[this.light].low })); f.position.y = -40; s.add(f);
+    const t = g.fromScene(s, 0.01, 0.1, 1000).texture; p?.add(sky); f.geometry.dispose(); f.material.dispose(); return t;
   }
 
   private light: MoodName = 'day';

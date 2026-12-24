@@ -1,5 +1,6 @@
 // Plays with real mouse and key events, as a person would, against a rival, in real time.
-//   node tools/hands.mjs [seconds] [rival] [chrome|firefox is not possible here]
+//   node tools/hands.mjs [seconds] [rival] [WIDTHxHEIGHT]
+// It goes the way a player goes, from the title on, and names every picture that took too long and what had just happened.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -9,12 +10,15 @@ const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win6
 const page = await bro.newPage({ viewport: { width: w, height: h } });
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log('PAGE', m.type(), m.text().slice(0, 600)); });
 page.on('pageerror', (e) => console.log('ERROR', String(e.stack || e).slice(0, 900)));
-await page.goto(`http://localhost:5190/?rival=${rival}`);
-await page.waitForFunction(() => window.fh?.play, null, { timeout: 60000 });
+await page.goto('http://localhost:5190/'); await page.evaluate(() => localStorage.setItem('frost-heave-1', JSON.stringify({ learned: ['first', 'sanna', 'pim', 'magnus', 'oda'], won: Object.fromEntries(['bruno', 'sanna', 'pim', 'magnus'].map((k) => [k, { score: [15, 11], rally: 9 }])) }))); await page.reload();
+await page.waitForFunction(() => document.querySelector('.said')?.textContent === 'Click to begin', null, { timeout: 60000 }); await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(900);
+await page.evaluate(() => { window.slow = []; window.what = 'title'; let last = 0; const f = (t) => { if (last && t - last > 21) slow.push(`${Math.round(t - last)} ms: ${window.what}, ${fh.app.where}`); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+await page.evaluate(async (who) => { const { TOUR } = await import('/src/game/tour.ts'); window.what = 'cup'; fh.app.toCup(TOUR.find((s) => s.who === who)); }, rival); await page.waitForTimeout(1200);
+await page.evaluate(() => { window.what = 'begin'; fh.app.begin(); }); await page.waitForFunction(() => fh.app.where === 'match' && fh.controls.live, null, { timeout: 20000 });
 await page.evaluate(async () => { const { Rival } = await import('/src/ai/rival.ts'), { STYLES } = await import('/src/ai/styles.ts'); window.brain = new Rival(0, { ...STYLES.oda, wit: 0.4 }, 5); });
 console.log(await page.evaluate(async (sec) => {
   const fh = window.fh, cv = document.querySelector('canvas'), log = {}, keys = { KeyA: false, KeyD: false, KeyW: false, KeyS: false }; let down = false, frames = 0, worst = 0, last = 0; const gaps = [], spent = [];
-  const old = fh.play.onEvent; fh.play.onEvent = (e, m) => { const k = `${e.t}${'side' in e ? e.side : ''}`; log[k] = (log[k] || 0) + 1; if (e.t === 'catch' && e.side === 0) (log.off ??= []).push(+e.off.toFixed(3)); old(e, m); };
+  const old = fh.play.onEvent; fh.play.onEvent = (e, m) => { const k = `${e.t}${'side' in e ? e.side : ''}`; log[k] = (log[k] || 0) + 1; if (e.t === 'catch' && e.side === 0) (log.off ??= []).push(+e.off.toFixed(3)); window.what = k + (e.kind ? ' ' + e.kind : ''); old(e, m); };
   const key = (c, on) => { if (keys[c] === on) return; keys[c] = on; dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: c, bubbles: true })); };
   const v = fh.stage.cam.position.clone();
   await new Promise((done) => { const t0 = performance.now(); const f = (t) => { if (last) { gaps.push(t - last); worst = Math.max(worst, t - last); } last = t; frames++;
@@ -26,7 +30,7 @@ console.log(await page.evaluate(async (sec) => {
     if (i.down !== down) { down = i.down; (down ? cv : window).dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button: 0, bubbles: true })); }
     if (performance.now() - t0 < sec * 1000) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
   gaps.sort((a, b) => a - b); const m = fh.play.match;
-  return JSON.stringify({ score: m.score, phase: m.phase, simSeconds: +m.t.toFixed(1), log, frames, median: +gaps[gaps.length >> 1].toFixed(1), p99: +gaps[Math.floor(gaps.length * .99)].toFixed(1), worst: +worst.toFixed(0), sounds: fh.mixer.on, missing: fh.mixer.missing, lock: fh.controls.locked });
+  return JSON.stringify({ score: m.score, phase: m.phase, simSeconds: +m.t.toFixed(1), log, frames, median: +gaps[gaps.length >> 1].toFixed(1), p99: +gaps[Math.floor(gaps.length * .99)].toFixed(1), worst: +worst.toFixed(0), sounds: fh.mixer.on, missing: fh.mixer.missing, lock: fh.controls.locked }) + '\ntoo long: ' + (window.slow.join(' | ') || 'none');
 }, +sec));
 await page.screenshot({ path: 'shots/film/hands.jpg', type: 'jpeg', quality: 90 });
 await bro.close();

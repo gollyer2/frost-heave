@@ -50,7 +50,7 @@ export class Bank {
     m.onBeforeCompile = (sh, r) => {
       was.call(m, sh, r);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying float vH; varying vec2 vB; ${NOISE} ${shape}
-          vec3 at(vec3 p){ float b=bumps(p.xy+vec2(0.,p.z)); float h=hole(p.xy)*step(p.z,.6); float low=smoothstep(0.,.5,p.y); return vec3(p.x,p.y*(1.+.05*(vn(vec2(p.x*.8,uS))-.5)*step(1.,p.y))+b*.25*smoothstep(1.8,3.,p.y),uS*(uHalf+p.z+b*(.35+.35*low)+.12+h)); }`)
+          vec3 at(vec3 p){ float b=bumps(p.xy+vec2(0.,p.z)); float h=hole(p.xy)*step(p.z,.6); float low=smoothstep(0.,.5,p.y); return vec3(p.x,p.y*(1.+.05*(vn(vec2(p.x*.8,uS))-.5)*smoothstep(.5,1.7,p.y))+b*.25*smoothstep(1.8,3.,p.y),uS*(uHalf+p.z+b*(.35+.35*low)+.12+h)); }`)
         .replace('#include <beginnormal_vertex>', 'vec3 p0=at(position); float ee=.03; float yy=position.y>2.8?0.:ee; vec3 px=at(position+vec3(ee,0.,0.))-p0, py=at(position+vec3(0.,yy,yy>0.?0.:ee))-p0; vec3 objectNormal=-uS*normalize(cross(px,py)); vH=hole(position.xy); vB=position.xy;')
         .replace('#include <begin_vertex>', 'vec3 transformed=p0;');
     };

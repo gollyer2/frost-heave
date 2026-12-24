@@ -45,6 +45,22 @@ void main(){
 /** What clear ice shows of the world around it: sky above, snow below, the sun. Follows the light of the place. */
 export const AIR = { uAirUp: { value: new THREE.Color() }, uAirMid: { value: new THREE.Color() }, uAirLow: { value: new THREE.Color() }, uAirSun: { value: new THREE.Color() } };
 
+/**
+ * Up to six lanterns that every material knows: where they hang as the camera sees them and how bright, and at last how many there are and their colour.
+ * They are plain numbers instead of lights of the scene, because a light more or less would need a second set of all the programs.
+ * One typed array for all: three copies vectors and lists for every material, but not this.
+ */
+const LAMPS = new Float32Array(28), REACH = 11.5, LAMP = new THREE.Color('#ffb26a');
+(THREE.ShaderLib.physical.uniforms as Record<string, THREE.IUniform>).uLamp = { value: LAMPS };
+THREE.ShaderChunk.lights_pars_begin += '\nuniform vec4 uLamp[7];';
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', `IncidentLight directLight;
+#ifdef STANDARD
+  for (int i = 0; i < int(uLamp[6].x); i++) {
+    vec3 lampWay = uLamp[i].xyz - geometryPosition; float lampFar = length(lampWay), lampEnd = clamp(1. - pow4(lampFar / ${REACH}), 0., 1.);
+    if (lampEnd > 0.) { directLight.direction = lampWay / lampFar; directLight.color = uLamp[6].yzw * uLamp[i].w * lampEnd * lampEnd / max(lampFar * lampFar, .01); directLight.visible = true; RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
+  }
+#endif`);
+
 /** Sun, sky and the soft light that comes from it. */
 export class Light {
   sun = new THREE.DirectionalLight(0xffffff, 1);
@@ -53,10 +69,13 @@ export class Light {
   dir = new THREE.Vector3();
   exposure = 1;
   u = { uSun: { value: this.dir }, uZenith: { value: new THREE.Color() }, uMiddle: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uStars: { value: 0 }, uTime: { value: 0 } };
-  private scene: THREE.Scene; private bulbs: THREE.PointLight[] = []; private used = 0; lamps = 0;
+  private scene: THREE.Scene; private bulbs: THREE.Vector3[] = []; private lamps = 0;
 
   /** Where lanterns hang that light up what is around them. */
-  hang(at: THREE.Vector3[]) { while (this.bulbs.length < 6) this.bulbs.push(new THREE.PointLight('#ffb26a', 1, 11.5, 2)); this.used = at.length; this.bulbs.forEach((l, i) => l.position.copy(at[i] ?? new THREE.Vector3(0, -50, 0))); this.lit(this.lamps); }
+  hang(at: THREE.Vector3[]) { this.bulbs = at.slice(0, 6); }
+  /** Tells every material where the lanterns are, seen from here. */
+  see(cam: THREE.Camera) { cam.updateMatrixWorld(); const n = this.lamps ? this.bulbs.length : 0; for (let i = 0; i < n; i++) { const p = this.v.copy(this.bulbs[i]).applyMatrix4(cam.matrixWorldInverse); LAMPS.set([p.x, p.y, p.z, this.lamps], i * 4); } LAMPS.set([n, LAMP.r, LAMP.g, LAMP.b], 24); }
+  private v = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, shadow: number) {
     this.scene = scene;
@@ -66,9 +85,6 @@ export class Light {
     const c = s.shadow.camera; c.left = -13; c.right = 13; c.top = 11; c.bottom = -11; c.near = 10; c.far = 90;
     scene.add(this.sky, s, s.target, this.fill);
   }
-
-  /** Lanterns on, with this many candela, or off. */
-  lit(power: number) { this.lamps = power; for (const [i, l] of this.bulbs.entries()) { l.intensity = i < this.used ? power : 0; if (power) this.scene.add(l); else l.removeFromParent(); } }
 
   shadows(size: number) { const s = this.sun.shadow; s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }
 
@@ -80,7 +96,7 @@ export class Light {
     this.u.uZenith.value.set(m.zenith); this.u.uMiddle.value.set(m.middle); this.u.uEdge.value.set(m.edge); this.u.uGlow.value.set(m.glow); this.u.uStars.value = m.stars;
     AIR.uAirUp.value.set(m.zenith); AIR.uAirMid.value.set(m.edge); AIR.uAirSun.value.set(m.sunCol).multiplyScalar(m.sunPow);
     AIR.uAirLow.value.set(m.sunCol).multiplyScalar((m.sunPow * Math.max(0.1, this.dir.y)) / Math.PI).add(new THREE.Color(m.up).multiplyScalar(m.fill / Math.PI));
-    this.lit(m.lamps);
+    this.lamps = m.lamps;
     this.scene.fog = new THREE.Fog(m.haze, 45, m.hazeFar); this.exposure = m.exposure;
   }
 }

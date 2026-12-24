@@ -30,14 +30,37 @@ export function even(l: Line, step: number): { x: number; y: number; a: number }
 
 const mix = (a: THREE.Color, b: THREE.Color, k: number) => '#' + a.clone().lerp(b, k).getHexString(THREE.SRGBColorSpace);
 
-/** Smooth chance on a grid, 0 to 1. */
+/** Smooth chance on a grid, 0 to 1. The dice are thrown once and looked up, because one splash asks for them a million times. */
+const DICE = Float32Array.from({ length: 4096 }, () => Math.random());
 function cloud(seed: number) {
-  const h = (x: number, y: number) => { const q = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return q - Math.floor(q); };
-  return (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
+  const s = Math.floor(seed * 97);
+  return (x: number, y: number) => {
+    const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = i * 57 + j * 1013 + s, p = DICE[a & 4095], q = DICE[(a + 57) & 4095], r = DICE[(a + 1013) & 4095], t = DICE[(a + 1070) & 4095];
+    return p + (q - p) * u + (r - p + (p - q - r + t) * u) * v;
+  };
 }
 
-/** A word as if dye had been thrown into snow: torn edges, grains that stayed white, drops all around. */
-export function dyed(text: string, o: { size: number; col: string; thick?: number; drops?: number }): HTMLCanvasElement {
+type Splash = { size: number; col: string; thick?: number; drops?: number };
+const done = new Map<string, HTMLCanvasElement>(), jobs = new Map<string, Generator<void, HTMLCanvasElement>>(), key = (text: string, o: Splash) => JSON.stringify([text, o]);
+/** A word as if dye had been thrown into snow. */
+export function dyed(text: string, o: Splash): HTMLCanvasElement {
+  const k = key(text, o); let c = done.get(k);
+  if (!c) { const j = jobs.get(k) ?? splash(text, o); let r = j.next(); while (!r.done) r = j.next(); c = r.value; done.set(k, c); jobs.delete(k); }
+  return c;
+}
+/** This one will be needed: brush() works on it a little with every picture, so that nothing stands still in the moment it appears. */
+export function soon(text: string, o: Splash) { const k = key(text, o); if (!done.has(k) && !jobs.has(k)) jobs.set(k, splash(text, o)); }
+export function brush(ms: number) {
+  const end = performance.now() + ms;
+  for (const [k, j] of jobs) for (;;) { const r = j.next(); if (r.done) { done.set(k, r.value); jobs.delete(k); } if (performance.now() > end) return; if (r.done) break; }
+}
+/** Lets go of everything in other colours. */
+export function forget(...cols: string[]) { for (const m of [done, jobs]) for (const k of [...m.keys()]) if (!cols.some((c) => k.includes(c))) m.delete(k); }
+
+const SRGB = Uint8Array.from({ length: 4097 }, (_, i) => { const v = i / 4096; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
+
+/** Torn edges, grains that stayed white, drops all around. */
+function* splash(text: string, o: Splash): Generator<void, HTMLCanvasElement> {
   const k = o.size / 700, w = (o.thick ?? 150) * k, pad = Math.ceil(w * 1.35), { lines, width } = strokes(text, 185 + (o.thick ?? 150) * 0.4), c = document.createElement('canvas');
   const W = (c.width = Math.ceil(width * k + w + pad * 2)), H = (c.height = Math.ceil(o.size + w + pad * 2)), g = c.getContext('2d', { willReadFrequently: true })!, ox = pad + w / 2, oy = pad + w / 2, S = Math.random() * 99;
   g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = '#fff';
@@ -46,13 +69,13 @@ export function dyed(text: string, o: { size: number; col: string; thick?: numbe
   const all = lines.flatMap((l) => even(l, 40)); g.globalAlpha = 0.95;
   for (let i = 0; i < (o.drops ?? 9 * text.length); i++) { const p = all[Math.floor(Math.random() * all.length)], a = Math.random() * 6.3, d = w * (0.72 + Math.random() ** 2 * 0.75), r = w * (0.025 + Math.random() ** 2 * 0.1); g.beginPath(); g.arc(ox + p.x * k + Math.cos(a) * d, oy + p.y * k + Math.sin(a) * d, r, 0, 7); g.fill(); }
   const im = g.getImageData(0, 0, W, H), d = im.data, m = new Float32Array(W * H); for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] / 255;
-  const n1 = cloud(S), n2 = cloud(S + 5), n3 = cloud(S + 9), col = new THREE.Color(o.col), R = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))), st = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, q = 9 / w;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, v = m[i], f = n1(x * q, y * q) * 0.45 + n2(x * q * 2.7, y * q * 2.7) * 0.35 + n3(x * q * 6.5, y * q * 6.5) * 0.2, a = v <= 0.01 ? 0 : st(0.42, 0.6, v + (f - 0.5) * 0.85 * (1 - st(0.75, 1, v)) + (f - 0.5) * 0.12);
+  const n1 = cloud(S), n2 = cloud(S + 5), n3 = cloud(S + 9), col = new THREE.Color(o.col), R = (v: number) => SRGB[Math.min(4096, Math.max(0, Math.round(v * 4096)))], st = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, q = 9 / w;
+  for (let y = 0; y < H; y++) { if (y % 16 === 0) yield; for (let x = 0; x < W; x++) {
+    const i = y * W + x, v = m[i]; if (v <= 0.01) { d[i * 4 + 3] = 0; continue; } const f = n1(x * q, y * q) * 0.45 + n2(x * q * 2.7, y * q * 2.7) * 0.35 + n3(x * q * 6.5, y * q * 6.5) * 0.2, a = st(0.42, 0.6, v + (f - 0.5) * 0.85 * (1 - st(0.75, 1, v)) + (f - 0.5) * 0.12);
     // Pressed in: dark where the light does not reach, bright on the far edge, and grains of clean snow.
     const e = 3, up = m[Math.max(0, y - e) * W + Math.max(0, x - e)], dn = m[Math.min(H - 1, y + e) * W + Math.min(W - 1, x + e)], bevel = (dn - up) * 0.5, white = st(0.66, 0.86, n3(x * q * 5, y * q * 5) * 0.55 + n2(x * q * 9, y * q * 9) * 0.45) * 0.5, lit = 0.86 + (f - 0.5) * 0.5 - bevel * 0.55;
     const mix = (z: number) => R((z * lit) * (1 - white) + 0.86 * white); d[i * 4] = mix(col.r); d[i * 4 + 1] = mix(col.g); d[i * 4 + 2] = mix(col.b); d[i * 4 + 3] = a * 255;
-  }
+  } }
   g.putImageData(im, 0, 0);
   return c;
 }

@@ -39,9 +39,11 @@ export class Board {
   onPlate: () => void = () => {};
 
   constructor(parts: Parts, paint: (what: string, col: string, base: HTMLImageElement | ImageBitmap | null) => THREE.Texture) {
-    const board = parts.get('Board')!.clone(); this.group.add(board);
-    for (const n of ['Plate_L10', 'Plate_L1', 'Plate_Value', 'Plate_R10', 'Plate_R1']) {
-      let p = board.getObjectByName(n)!, mat!: THREE.MeshStandardMaterial; if (!p) this.group.add(p = parts.get(n)!.clone());
+    const board = parts.get('Board')!.clone(), names = ['Plate_L10', 'Plate_L1', 'Plate_Value', 'Plate_R10', 'Plate_R1'];
+    // What never moves is drawn like the rest of the stadium: with the same programs.
+    const loose = new THREE.Group(); board.updateMatrixWorld(true); for (const n of names) { const p = board.getObjectByName(n); if (p) loose.attach(p); } this.group.add(loose, many(board, [board.matrix]));
+    for (const n of names) {
+      let p = loose.getObjectByName(n)!, mat!: THREE.MeshStandardMaterial; if (!p) this.group.add(p = parts.get(n)!.clone());
       p.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = mat = (m.material as THREE.MeshStandardMaterial).clone(); });
       this.plates.push({ m: p, mat, now: '?', next: '', t: 1 });
     }

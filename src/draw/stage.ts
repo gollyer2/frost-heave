@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Light, MOODS, type MoodName } from './light.ts';
+import { Light, type MoodName } from './light.ts';
 
 export interface Quality { scale: number; samples: number; shadow: number; marks: number }
 export const QUALITY = {
@@ -65,8 +65,8 @@ export class Stage {
         vec2 d=vec2((n.a-s.a),(w.a-e.a)); d=d/(abs(d.x)+abs(d.y)+1e-4)*uPx*.75; gl_FragColor=vec4(mix(m.rgb,(texture2D(uCol,vUv+d).rgb+texture2D(uCol,vUv-d).rgb)*.5,.6),1.); }`, this.u);
   }
 
-  /** Has the graphics card prepare everything for this kind of light in the background. Lanterns need shaders of their own. */
-  prepare(m: MoodName) { const now = this.light.lamps; this.light.lit(MOODS[m].lamps); this.r.compile(this.scene, this.cam); this.light.lit(now); }
+  /** Has the graphics card prepare everything in the background. */
+  prepare() { this.r.compile(this.scene, this.cam); }
   /** Waits until nothing is being prepared any more, or gives up after a while. */
   async ready(most = 12) { const end = performance.now() + most * 1000; while (performance.now() < end && this.r.info.programs?.some((p) => !(p as unknown as { isReady(): boolean }).isReady())) await new Promise((f) => setTimeout(f, 15)); }
 
@@ -97,7 +97,7 @@ export class Stage {
     this.mind(dt); this.resize();
     const { r, u, quad, blur } = this;
     this.light.u.uTime.value = t; u.uT.value = t; this.light.sky.position.copy(this.cam.position);
-    r.autoClear = true; r.setRenderTarget(this.main); r.render(this.scene, this.cam);
+    this.light.see(this.cam); r.autoClear = true; r.setRenderTarget(this.main); r.render(this.scene, this.cam);
     let src = this.main; u.uFirst.value = 1;
     for (const b of blur) { u.uCol.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); quad.draw(r, this.down, b); src = b; u.uFirst.value = 0; }
     r.autoClear = false;
