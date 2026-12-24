@@ -83,61 +83,42 @@ def stand():
                 J.peg((x, y + dy, -3.007), (0, 0, 1), 0.012, 0.012)
         J.peg((x, FLOOR[0] + 0.33, -0.015), (0, 0, 1), 0.016, 0.018)
     # snow
-    S = Snow(17)
-    e = 2.75
-    S.on((-e, top + 0.088, -3.09), (e, top + 0.088, -3.09), 0.185, 0.125, 0.018, end=0.0001)
-    S.on((-e, FLOOR[0] + 0.388, -0.065), (e, FLOOR[0] + 0.388, -0.065), 0.095, 0.062, 0.012, end=0.0001)
+    lay = lambda s, a, y: np.stack([s, y, a], -1)
+    crust(J.p, lay, 5.0, 44, -3.178, -3.002, top + 0.0885, 0.115, 300, (5, 13), 0.010, caps=True)
+    crust(J.p, lay, 5.0, 44, -0.110, -0.020, FLOOR[0] + 0.3885, 0.056, 320, (4, 15), 0.007, caps=True)
     for k in range(3):                                        # drifted behind the feet, trodden flat in front
         trodden(J.p, FLOOR[k], (-0.150, -1.300, -2.180)[k], EDGE[k] - 0.041, 11 + k)
-        ys = FLOOR[k] + SEAT - 0.004                          # a ridge at the back of the seat, where nobody sits
-        S.on((-e, ys, EDGE[k] - 0.315), (e, ys, EDGE[k] - 0.315), 0.075, 0.050, 0.004, end=0.0001, uneven=1.2)
+        z = EDGE[k] - 0.315                                   # a ridge at the back of the seat, where nobody sits
+        crust(J.p, lay, 5.0, 34, z - 0.036, z + 0.036, FLOOR[k] + SEAT - 0.0035, 0.046, 340 + 10 * k, (4, 11), 0.008, fine=False, caps=True)
+    bank(J.p, lay, 5.0, 34, -0.070, 0.185, 0.50, 380, (4, 9))
+    S = Snow(17)
     for x in X:
         S.on((x, 0.158, -0.24), (x, 0.158, -0.98), 0.13, 0.07, 0.01)
         S.on((x, 0.158, -1.16), (x, 0.158, -1.86), 0.13, 0.05, 0.01)
-    S.on((-e, -0.085, 0.02), (e, -0.085, 0.02), 0.46, 0.225, 0.02, end=0.0001)
 
     def under(P):
-        y, z = P[:, 1], P[:, 2]
-        h = np.zeros(len(P), bool)
-        for k in range(3):
-            zf, zb = step[k]
-            h |= (y < FLOOR[k] - 0.004) & (y > FLOOR[k] - 0.05) & (z < zf) & (z > zb)
-            h |= (y < FLOOR[k] + SEAT - 0.010) & (y > FLOOR[k] + 0.10) & (z < EDGE[k] - 0.05) & (z > EDGE[k] - 0.40)
-        h |= (y < top + 0.080) & (np.abs(z + 3.09) < 0.085) & (y > top)
-        h |= (y < FLOOR[0] + 0.380) & (np.abs(z + 0.065) < 0.042) & (y > FLOOR[0] + 0.3)
-        h |= (y < 0.152) & (np.abs(np.abs(P[:, 0]) - (np.abs(P[:, 0]) > 1) * 2.415) < 0.062) & (z < -0.15)
-        h |= y < -0.012
-        return h
-    V, N, T = S.mesh(1700, under, cell=0.021, fuse=0.045, clip=2.512)
+        return (P[:, 1] < 0.152) & (np.abs(np.abs(P[:, 0]) - (np.abs(P[:, 0]) > 1) * 2.415) < 0.062)
+    V, N, T = S.mesh(260, under, cell=0.021, fuse=0.045)
     J.p.add("snow", V, N, snow_uv(V, N), T)
     # neighbours to the left and right count for the shade
-    return shade(J.p, 0.8, deep=0.36)
+    P, F = J.p.solid()
+    return shade(J.p, 0.8, deep=0.36, extra=(np.vstack([P - [5, 0, 0], P + [5, 0, 0]]), np.vstack([F, F + len(P)])))
 
 
-def trodden(p, y, zf, zb, seed, L=5.0, n=46):
+def trodden(p, y, zf, zb, seed, L=5.0, n=40):
     """Snow on a floor: flattened by boots, a soft ragged edge in front, a small drift against the board behind. Repeats every L."""
-    from court_fast import vnp
-    q = lambda x, z, f, k: np.array([[vnp(a * f, b * f, 0.5, seed * 7 + k, int(round(L * f)), 1 << 20) for a, b in zip(u, w)] for u, w in zip(x, z)])
-    x = np.linspace(-L / 2 - L / n, L / 2 + L / n, n + 3)
-    t = np.array([0.0, 0.0, 0.02, 0.09, 0.36, 0.66, 0.84, 0.94, 1.0])
-    X = np.repeat(x[:, None], len(t), 1)
-    e = zf - 0.045 + 0.050 * q(X, X * 0, 1.2, 1) + 0.022 * q(X, X * 0, 3.6, 2)
+    q = lambda f, k: wave(x, int(round(L * f)), seed * 7 + k, L)
+    x = rings(L, n)
+    t = np.array([0.0, 0.0, 0.02, 0.09, 0.36, 0.66, 0.84, 0.94, 1.0])[None]
+    e = zf - 0.045 + 0.050 * q(1.2, 1) + 0.022 * q(3.6, 2)
     Z = e + (zb - e) * t
-    up = 0.021 + 0.008 * q(X, Z, 2.0, 3) + 0.006 * q(X, Z, 4.4, 4)
-    drift = 0.075 * (1 + 0.55 * q(X, X * 0, 1.0, 5) + 0.30 * q(X, X * 0, 3.0, 6))
+    X = np.repeat(x, t.shape[1], 1)
+    up = 0.021 + 0.008 * wave(X + Z * 0.7, 10, seed * 7 + 3, L) + 0.006 * wave(X - Z * 0.9, 22, seed * 7 + 4, L)
+    drift = 0.075 * (1 + 0.55 * q(1.0, 5) + 0.30 * q(3.0, 6))
     Y = y + up * np.array([0, 0.45, 0.80, 1, 1, 1, 1, 1, 1]) + drift * np.array([0, 0, 0, 0, 0, 0.10, 0.42, 0.80, 1.0])
     Y[:, 0] = y - 0.004
-    Z[:, 1] = e[:, 1] - 0.004
-    P = np.stack([X, Y, Z], -1)
-    N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))
-    N = unit(N * np.sign(N[..., 1:2].mean()))
-    N[:, 0] = unit(N[:, 0] * [1, 0.3, 1] + [0, 0, 0.5])
-    P, N = P[1:-1], N[1:-1]
-    a, b = np.meshgrid(np.arange(n), np.arange(len(t) - 1), indexing="ij")
-    i = (a * len(t) + b).ravel()
-    T = np.vstack([np.stack([i, i + len(t), i + len(t) + 1], 1), np.stack([i, i + len(t) + 1, i + 1], 1)])
-    V, N = P.reshape(-1, 3), N.reshape(-1, 3)
-    p.add("snow", V, N, snow_uv(V, N), facing(V, T, N))
+    Z[:, 1] = e[:, 0] - 0.004
+    skin(p, np.stack([X, Y, Z], -1), caps=True)
 
 
 def rows():

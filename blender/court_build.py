@@ -1,5 +1,6 @@
 """Puts the court together:  python court_build.py            writes public/models/court.glb"""
 import os
+import subprocess
 import sys
 
 os.environ.setdefault("NUMBA_NUM_THREADS", "6")
@@ -11,6 +12,15 @@ from court_lib import WORK, MODELS
 from court_glb import Glb, jpeg
 
 PIECES = {}
+
+
+def made(name):
+    """What court_timber.py, court_ice.py and court_peaks.py have worked out; does it now if it is missing."""
+    path = os.path.join(WORK, name + ".npz")
+    if not os.path.exists(path):
+        os.makedirs(WORK, exist_ok=True)
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "court_%s.py" % name)], check=True)
+    return np.load(path)
 
 
 def piece(name):
@@ -27,10 +37,10 @@ def small(a, k):
 
 def materials(g, need, q=86):
     if "timber" in need:
-        z = np.load(os.path.join(WORK, "timber.npz"))
+        z = made("timber")
         r = small(z["R"].astype(float), 2) / 255
         orm = np.stack([np.ones_like(r), r, np.zeros_like(r)], -1)
-        g.material("timber", pbrMetallicRoughness=dict(baseColorTexture=dict(index=g.image(jpeg(z["C"], q), "timber")), metallicFactor=0.0, roughnessFactor=1.0,
+        g.material("timber", pbrMetallicRoughness=dict(baseColorFactor=[0.62, 0.63, 0.68, 1.0], baseColorTexture=dict(index=g.image(jpeg(z["C"], q), "timber")), metallicFactor=0.0, roughnessFactor=1.0,
                                                        metallicRoughnessTexture=dict(index=g.image(jpeg(orm, 80, False), "timber_rough"))),
                    normalTexture=dict(index=g.image(jpeg(z["N"], 79), "timber_normal"), scale=1.0))
     if "snow" in need:
@@ -81,10 +91,10 @@ def land_piece(make):
 
 
 def peaks_piece(g, name):
-    z = np.load(os.path.join(WORK, "peaks.npz"))
-    g.material("peaks", pbrMetallicRoughness=dict(baseColorTexture=dict(index=g.image(jpeg(z["C"], 80), "peaks")), metallicFactor=0.0, roughnessFactor=1.0),
+    z = made("peaks")
+    g.material("peaks", pbrMetallicRoughness=dict(baseColorFactor=[0.80, 0.81, 0.84, 1.0], baseColorTexture=dict(index=g.image(jpeg(z["C"], 80), "peaks")), metallicFactor=0.0, roughnessFactor=1.0),
                normalTexture=dict(index=g.image(jpeg(z["M"], 74), "peaks_normal"), scale=1.0))
-    g.node(name, [("peaks", z["V"], z["N"], z["U"], None, z["T"])])
+    g.node(name, [("peaks", z["V"], z["N"], z["U"], None, z["T"])], extras=dict(fog=False))   # the haze is in the picture
     return dict(peaks=len(z["T"]))
 
 
@@ -99,14 +109,14 @@ def board_piece(g, name):
 
 
 def ice_material(g, q=86):
-    z = np.load(os.path.join(WORK, "ice.npz"))
+    z = made("ice")
     r = small(z["R"].astype(float), 2) / 255
     orm = np.stack([np.ones_like(r), r, np.zeros_like(r)], -1)
     c, o, n = g.image(jpeg(z["C"], q), "ice"), g.image(jpeg(orm, 80, False), "ice_rough"), g.image(jpeg(z["N"], 84), "ice_normal")
-    look = lambda: dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=c), metallicFactor=0.0, roughnessFactor=1.0, metallicRoughnessTexture=dict(index=o)),
-                        normalTexture=dict(index=n, scale=1.0), emissiveTexture=dict(index=c), emissiveFactor=[0.10, 0.15, 0.18])
+    look = lambda: dict(pbrMetallicRoughness=dict(baseColorFactor=[0.42, 0.50, 0.57, 1.0], baseColorTexture=dict(index=c), metallicFactor=0.0, roughnessFactor=1.0, metallicRoughnessTexture=dict(index=o)),
+                        normalTexture=dict(index=n, scale=1.0), emissiveTexture=dict(index=c), emissiveFactor=[0.05, 0.08, 0.10])
     g.material("ice", **look(), alphaMode="BLEND")            # see-through; how much is in the vertex colours
-    g.material("ice_solid", **look())                         # the piers: they hide the teeth of the last length
+    g.material("ice_solid", "ice", **look())                  # the piers: they hide the teeth of the last length
 
 
 def ice_piece(fn, mat="ice"):

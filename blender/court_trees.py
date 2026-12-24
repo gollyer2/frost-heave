@@ -391,12 +391,26 @@ def biggest(P, T):
     return P[u], k[T]
 
 
-def rock(name, tris=380, snow=420):
+def bedded(V, N, T, d, scale=0.45):
+    """The stone's picture, laid on every triangle from the side it faces, with its bands along the beds of the rock."""
+    f = unit(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]))
+    k = np.where(np.abs(f @ d) > 0.72, 0, np.where(np.abs(f[:, 0]) > np.abs(f[:, 2]), 1, 2))
+    u, inv = np.unique(T * 3 + k[:, None], return_inverse=True)
+    P, q = V[u // 3], (u % 3)[:, None]
+    h = P @ d
+    U = np.where(q == 0, P[:, [0, 2]], np.where(q == 1, np.stack([P[:, 2], h], 1), np.stack([P[:, 0], h], 1))) * scale
+    return P, N[u // 3], U, inv.reshape(-1, 3)
+
+
+SKIRT = 0.40                                                  # so far down the drift goes on, for rocks that lie on a slope
+
+
+def rock(name, tris=1500, snow=700):
     from scipy import ndimage as ndi
     spec = ROCKS[name]
     f = rock_field(spec)
     c = 0.0165
-    lo, hi = np.array([-0.88, -0.55, -0.88]), np.array([0.88, 0.92, 0.88])
+    lo, hi = np.array([-1.12, -0.72, -1.12]), np.array([1.12, 0.92, 1.12])
     n = np.ceil((hi - lo) / c).astype(int)
     G = np.stack(np.meshgrid(*[lo[k] + c * np.arange(n[k]) for k in range(3)], indexing="ij"), -1).reshape(-1, 3)
     D = f(G).reshape(n).astype(np.float32)
@@ -411,15 +425,6 @@ def rock(name, tris=380, snow=420):
     k = size / span
     base = P[:, 1].min() + 0.29                               # sits this deep in the snow
     mid = np.array([(P[:, 0].max() + P[:, 0].min()) / 2, base, (P[:, 2].max() + P[:, 2].min()) / 2])
-    V, F = fast.simplify(P, T, tris, reg=2e-6, flip=0.1)
-    V = (V - mid) * k
-    F = F[V[F][:, :, 1].max(1) > -0.02]
-    V, N, F = hard(V, F)
-    a = np.abs(N)
-    side = np.where(a[:, 0] > a[:, 2], V[:, 2], V[:, 0])
-    up = a[:, 1] > 0.7
-    U = np.stack([np.where(up, V[:, 0], side), np.where(up, V[:, 2], V[:, 1])], 1) * 0.45
-    p.add("rock", V, N, U, facing(V, F, N))
     # the cap: the stone itself pushed up by a hand's breadth and softened, so that it lies on every ledge
     s = int(round(0.165 / c))
     E = np.full_like(D, 0.3)
@@ -430,10 +435,26 @@ def rock(name, tris=380, snow=420):
     wave = 0.05 * np.sin(np.arctan2(G2[..., 2], G2[..., 0]) * 3 + spec["seed"])
     E2 = (G2[..., 1] - (base + 0.075 + wave - 0.30 * np.clip(foot - 0.62, 0, 9) ** 1.4)) * 0.8
     E = -np.log(np.exp(-E / 0.022) + np.exp(-E2 / 0.022)) * 0.022
-    P, T = mesh(ndi.gaussian_filter(E, 1.6))
+    # a corner of stone that would only just peep out of the drift is covered
+    lab, m = ndi.label((D < 0) & (E > 0) & (G2[..., 1] > base - 0.03))
+    if m > 1:
+        big = ndi.sum_labels(np.ones_like(D), lab, np.arange(1, m + 1))
+        for i in np.where(big < 0.12 * big.max())[0] + 1:
+            w = ndi.binary_dilation(lab == i, iterations=6)
+            E[w] = np.minimum(E[w], D[w] - 0.045)
+    E = ndi.gaussian_filter(E, 1.6)
+    # stone that the snow hides is left out
+    A, B = fast.simplify(P, T, tris, reg=3e-7, flip=0.1)
+    deep = ndi.map_coordinates(E, ((A - lo) / c).T, order=1, mode="nearest") < -0.03
+    A = (A - mid) * k
+    B = B[~deep[B].all(1) & (A[B][:, :, 1].max(1) > -SKIRT)]
+    A, N, B = hard(A, B, 34)
+    A, N, U, B = bedded(A, N, B, unit(np.array([spec["tilt"][0], 1.0, spec["tilt"][1]])))
+    p.add("rock", A, N, U, facing(A, B, N))
+    P, T = mesh(E)
     hid = ndi.map_coordinates(D, ((P - lo) / c).T, order=1, mode="nearest") < -0.020
     w = (P - mid) * k
-    T = T[~(hid[T].all(1) | (w[T][:, :, 1].max(1) < 0.0))]
+    T = T[~(hid[T].all(1) | (w[T][:, :, 1].max(1) < -SKIRT))]
     u = np.unique(T)
     m = np.full(len(P), -1)
     m[u] = np.arange(len(u))

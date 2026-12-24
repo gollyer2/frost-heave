@@ -486,7 +486,7 @@ class Vol:
         return p * s.h + s.lo, q.astype(int)
 
     def save(s, name):
-        np.savez(WORK + "\\vol_" + name + ".npz", D=s.D.astype(np.float16), lo=s.lo, h=s.h)
+        np.savez(os.path.join(WORK, "vol_" + name + ".npz"), D=s.D.astype(np.float16), lo=s.lo, h=s.h)
 
 
 # ---------------------------------------------------------------- charts for free-form pieces

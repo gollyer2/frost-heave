@@ -1974,8 +1974,8 @@ def by_side(P, T, dirs=None, rounds=8):
     return lab
 
 
-def carve(name, brush, vol, target, dirs=None, even=2e-4, iso=0.0, relax=True, cutaway=None):
-    """Part from a volume: a dense mesh to bake from and a thin one with charts."""
+def carve(name, brush, vol, target, dirs=None, even=2e-4, iso=0.0, relax=True, cutaway=None, also=None):
+    """Part from a volume: a dense mesh to bake from and a thin one with charts. also(middles of the faces, labels) -> labels, for extra cuts."""
     P, Q = vol.quads()
     if cutaway is not None:
         P, Q = keep_faces(P, Q, cutaway(P[Q].mean(1)))
@@ -1985,7 +1985,10 @@ def carve(name, brush, vol, target, dirs=None, even=2e-4, iso=0.0, relax=True, c
     L, T = decimate(hP, Q, target, even)
     L = vol.snap(L, 2, iso)
     N = vol.grad(L, vol.h * 1.5)
-    Tn, uv, isl, src = charts(L, T, by_side(L, T, dirs), relax=relax)
+    lab = by_side(L, T, dirs)
+    if also is not None:
+        lab = also(L[T].mean(1), lab)
+    Tn, uv, isl, src = charts(L, T, lab, relax=relax)
     p = Part(name, brush, L[src], Tn, uv, isl)
     p.N = N[src]
     p.high = dict(P=hP, T=hT, N=hN)

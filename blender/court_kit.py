@@ -461,6 +461,84 @@ def snow_split(V, N, C, T, scale=0.9):
     return P, N[v], U, C[v], inv.reshape(-1, 3)
 
 
+# ------------------------------------------------------------------------------------------ swept snow
+
+def wave(x, f, seed, L=2.5):
+    """Smooth noise along the wall that repeats after every length; f waves to a length."""
+    from court_fast import vnp
+    return np.array([vnp(v / L * f + f, 0.5, 0.5, seed, f, 1 << 20) for v in np.ravel(x)]).reshape(np.shape(x))
+
+
+def skin(p, P, closed=False, tone=(1, 1, 1), caps=False):
+    """Rings of points (rings, points, 3) as one sheet of snow. The first and last ring only steer the normals, so that
+    two lengths meet without a line between them. caps: closes both ends with a soft cut."""
+    d = np.roll(P, -1, 0) - np.roll(P, 1, 0) if closed else np.gradient(P, axis=0)
+    N = np.cross(np.gradient(P, axis=1), d)
+    N = unit(N * np.sign(N[..., 1].mean()))
+    if not closed:
+        P, N = P[1:-1], N[1:-1]
+    n, m = P.shape[:2]
+    a, b = np.meshgrid(np.arange(n if closed else n - 1), np.arange(m - 1), indexing="ij")
+    i, j = (a * m + b).ravel(), (((a + 1) % n) * m + b).ravel()
+    T = np.vstack([np.stack([i, j, j + 1], 1), np.stack([i, j + 1, i + 1], 1)])
+    V, N = P.reshape(-1, 3), N.reshape(-1, 3)
+    p.add("snow", V, N, snow_uv(V, N), facing(V, T, N), np.array(tone, float))
+    for k, q in ((0, 1), (n - 1, n - 2)) if caps else ():
+        R, i = P[k], np.arange(m)
+        out = unit(R.mean(0) - P[q].mean(0))
+        if abs(R[0, 1] - R[-1, 1]) > 0.012:                   # leans on something: closed towards the foot of it
+            c = (R[0] if R[0, 1] > R[-1, 1] else R[-1]).copy()
+            c[1] = R[:, 1].min()
+            F = np.stack([i[:-1], i[1:], np.full(m - 1, m)], 1)
+        else:
+            c = R.mean(0) + out * 0.006
+            F = np.stack([i, (i + 1) % m, np.full(m, m)], 1)
+        R = np.vstack([R, c])
+        M = unit(np.vstack([N.reshape(n, m, 3)[k] * 0.45, out * 0.2]) + out)
+        p.add("snow", R, M, snow_uv(R, M), facing(R, F, np.tile(out, (m + 1, 1))), np.array(tone, float))
+
+
+def rings(L, n):
+    """n + 1 places along a length L and one more on either side."""
+    return np.linspace(-L / 2 - L / n, L / 2 + L / n, n + 3)[:, None]
+
+
+def crust(p, lay, L, n, a0, a1, y, h, seed, waves=(3, 8), loose=0.012, fine=True, caps=False):
+    """Snow on a rail: from a0 to a1 across, about h thick, both edges wandering a little. lay(along, across, up) gives points."""
+    s = rings(L, n)
+    f = a0 + loose * wave(s, waves[0], seed, L) + 0.4 * loose * wave(s, waves[1], seed + 1, L)
+    b = a1 + loose * wave(s, waves[0] + 1, seed + 2, L)
+    H = np.maximum(h * (1 + 0.36 * wave(s, waves[0] - 1, seed + 3, L) + 0.18 * wave(s, waves[1] - 1, seed + 4, L)), 0.3 * h)
+    e = (a1 - a0) / 0.22
+    q = [(0.016, -0.10), (0.0, 0.10), (0.006, 0.42), (0.024, 0.72), (0.055, 0.93)] if fine else [(0.012, -0.10), (0.0, 0.22), (0.030, 0.80)]
+    A = [f + u * e for u, _ in q] + [f + (b - f) * 0.52] + [b - u * e for u, _ in q[::-1]]
+    Y = [H * v for _, v in q] + [H * (1.0 + 0.08 * wave(s, waves[1] - 2, seed + 5, L))] + [H * v for _, v in q[::-1]]
+    skin(p, lay(np.repeat(s, len(A), 1), np.hstack(A), y + np.hstack(Y)), caps=caps)
+
+
+def bank(p, lay, L, n, a, h, w, seed, waves=(3, 7), t=(0, 0.14, 0.32, 0.50, 0.68, 0.86, 1.0), tail=0.36, k=0.8):
+    """A drift against boards from a outwards (w > 0 or w < 0), h high, w wide; at both ends it runs out in a round tail,
+    which the next length covers."""
+    t = np.array(t)[None]
+    H = lambda s: h * (1 + 0.24 * wave(s, waves[0], seed, L) + 0.10 * wave(s, waves[1], seed + 1, L))
+    W = lambda s: w * (1 + 0.20 * wave(s, waves[0] + 1, seed + 2, L) + 0.08 * wave(s, waves[1] + 1, seed + 3, L))
+    sheet = lambda s, g=1.0: lay(np.repeat(s, t.shape[1], 1), a + W(s) * (0.4 + 0.6 * g) * t, (H(s) * g + 0.03) * fall(t, k) - 0.03)
+    skin(p, sheet(rings(L, n)))
+    d = np.array([-0.05, 0, 0.06, 0.15, 0.24, 0.31, 0.35, 0.36, 0.37])[:, None] / 0.36
+    g = np.clip(1 - np.clip(d, 0, 1), 0, 1) ** 0.7
+    for q in (-1, 1) if tail else ():
+        skin(p, sheet(q * (L / 2 + d * tail), g))
+
+
+SLOPE = np.array([0, 0.10, 0.22, 0.36, 0.50, 0.64, 0.78, 0.90, 1.0])
+
+
+def fall(t, k=0.85):
+    """A drift from the wall outwards: rounded shoulder, hollow toe."""
+    return np.clip(np.cos(np.pi / 2 * t) ** 2, 0, 1) ** k
+
+
+
 # ------------------------------------------------------------------------------------------ soft shade
 
 def shade(pile, reach=0.9, floor=True, deep=0.42, power=1.0, cool=(0.93, 0.97, 1.06), extra=None, skip=(), rays=96, only=None):
@@ -476,7 +554,10 @@ def shade(pile, reach=0.9, floor=True, deep=0.42, power=1.0, cool=(0.93, 0.97, 1
         if only and m not in only:
             continue
         V, N, U, C, t = pile.get(m)
-        o = fast.occlusion(V, N, bvh, reach, rays, 0.006)
+        W = V.copy()
+        if floor:                                             # what is sunk in the ground is shaded as if it stood on it
+            W[:, 1] = np.maximum(W[:, 1], 0.012)
+        o = fast.occlusion(W, N, bvh, reach, rays, 0.006)
         o = np.clip((o - 0.10) / 0.86, 0, 1) ** power
         c = deep + (1 - deep) * o
         tone = np.asarray(cool) ** (1 - o)[:, None]

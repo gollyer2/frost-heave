@@ -272,7 +272,7 @@ def build(side=1024, K=2, only=None):
     colour, normal = sm(colour)[::-1], unit(sm(normal)[::-1])
     g = Glb("frost heave crowd")
     a, b = g.image(jpeg(colour, 90), "fans"), g.image(jpeg(normal * 0.5 + 0.5, 88), "fans_normal")
-    g.material("fan", pbrMetallicRoughness=dict(baseColorTexture=dict(index=a), metallicFactor=0.0, roughnessFactor=0.94), normalTexture=dict(index=b, scale=1.0))
+    g.material("fan", pbrMetallicRoughness=dict(baseColorFactor=[0.70, 0.71, 0.76, 1.0], baseColorTexture=dict(index=a), metallicFactor=0.0, roughnessFactor=0.94), normalTexture=dict(index=b, scale=1.0))
     for f in figs:
         own, _ = M.owner(f["g"], f["P"])
         R = M.swings(f["g"], f["P"], own)

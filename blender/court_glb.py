@@ -55,8 +55,9 @@ class Glb:
         s.j["textures"].append(dict(sampler=0, source=len(s.j["images"]) - 1, name=name))
         return len(s.j["textures"]) - 1
 
-    def material(s, name, **kw):
-        s.j["materials"].append(dict(name=name, **kw))
+    def material(s, name, called=None, **kw):
+        """name is what the pieces ask for; `called` is the name in the file, when two kinds share one."""
+        s.j["materials"].append(dict(name=called or name, **kw))
         s.mat[name] = len(s.j["materials"]) - 1
         return s.mat[name]
 

@@ -283,7 +283,7 @@ def paint(L, deg, rc):
     c = c + (cw - c) * (0.88 * t)[..., None]
     # soft shade in the gullies; the air between: bluer and paler towards the foot
     c = c * (1 + 0.10 * np.clip(big, -1, 1) + 0.05 * rib)[..., None]
-    a = 0.16 + 0.20 * np.exp(-np.maximum(h, 0) / 16)
+    a = 0.32 + 0.22 * np.exp(-np.maximum(h, 0) / 18)       # the game draws them without fog
     c = c + (hexc("#a9bfdf") - c) * a[..., None]
     return np.clip(c, 0, 1), N
 
