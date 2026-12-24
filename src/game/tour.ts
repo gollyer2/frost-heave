@@ -1,8 +1,6 @@
 import type { RivalName } from '../ai/styles.ts';
 import type { MoodName } from '../draw/light.ts';
-
-/** Special snowballs, each won from a rival. */
-export type Power = 'time' | 'echo' | 'crystal';
+import type { Power } from '../sim/ball.ts';
 
 export interface Stop {
   who: RivalName; name: string;

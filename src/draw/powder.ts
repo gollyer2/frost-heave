@@ -6,6 +6,15 @@ import { NOISE } from './noise.ts';
 const LUMPS = 1600, PUFFS = 240;
 const WHITE = new THREE.Color('#f3f6fd');
 
+/** Several crumbs pressed together, not a cut stone. */
+export function crumb(): THREE.BufferGeometry {
+  const v = new THREE.Vector3(), ball = new THREE.IcosahedronGeometry(1, 3); ball.deleteAttribute('uv'); ball.deleteAttribute('normal'); const g = mergeVertices(ball, 1e-3), at = g.attributes.position;
+  const bits = Array.from({ length: 7 }, (_, i) => new THREE.Vector3(Math.sin(i * 2.4) * 0.52, Math.cos(i * 1.9) * 0.4, Math.sin(i * 3.7 + 1) * 0.5)), size = [0.62, 0.5, 0.55, 0.42, 0.48, 0.38, 0.44];
+  for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).normalize(); let far = 0.42; bits.forEach((b, k) => { const d = v.dot(b), h = b.lengthSq() - d * d, r = size[k]; if (h < r * r) far = Math.max(far, d + Math.sqrt(r * r - h)); }); at.setXYZ(i, v.x * far, v.y * far, v.z * far); }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Loose snow: lumps that fall and stay lying for a moment, and low powder that clears at once. */
 export class Powder {
   group = new THREE.Group();
@@ -16,11 +25,7 @@ export class Powder {
   private u: Record<string, THREE.IUniform>;
 
   constructor(sun: THREE.Vector3) {
-    // Several crumbs pressed together, not a cut stone.
-    const ball = new THREE.IcosahedronGeometry(1, 3); ball.deleteAttribute('uv'); ball.deleteAttribute('normal'); const g = mergeVertices(ball, 1e-3), at = g.attributes.position;
-    const bits = Array.from({ length: 7 }, (_, i) => new THREE.Vector3(Math.sin(i * 2.4) * 0.52, Math.cos(i * 1.9) * 0.4, Math.sin(i * 3.7 + 1) * 0.5)), size = [0.62, 0.5, 0.55, 0.42, 0.48, 0.38, 0.44];
-    for (let i = 0; i < at.count; i++) { this.v.fromBufferAttribute(at, i).normalize(); let far = 0.42; bits.forEach((b, k) => { const d = this.v.dot(b), h = b.lengthSq() - d * d, r = size[k]; if (h < r * r) far = Math.max(far, d + Math.sqrt(r * r - h)); }); at.setXYZ(i, this.v.x * far, this.v.y * far, this.v.z * far); }
-    g.computeVertexNormals();
+    const g = crumb();
     const soft = new THREE.MeshStandardMaterial({ roughness: 0.95, color: '#ffffff' });
     soft.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position*3.4+float(gl_InstanceID%97);');
@@ -63,6 +68,11 @@ export class Powder {
     }
   }
 
+  /** Crumbs that hang still in the air for a while, before they fall. */
+  still(x: number, y: number, z: number, hold: number, n: number, spread: number, size: number, col: THREE.Color = WHITE, dyed = 1) {
+    for (let k = 0; k < n; k++) { const i = (this.ln % LUMPS) * 12; this.lump(x + (Math.random() - 0.5) * spread, y + (Math.random() - 0.5) * spread, z + (Math.random() - 0.5) * spread, 0, 0, 0, 1, 0.35, size, col, dyed); this.l[i + 7] = -hold; }
+  }
+
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, thick = 0.7, col: THREE.Color = WHITE) {
     const i = (this.pn++ % PUFFS) * 10, a = this.p;
     a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = vx; a[i + 4] = vy; a[i + 5] = vz; a[i + 6] = size; a[i + 7] = 0; a[i + 8] = life; a[i + 9] = thick;
@@ -76,7 +86,7 @@ export class Powder {
     for (let k = 0; k < n; k++) {
       const i = k * 12; if (a[i + 6] <= 0) continue;
       const t = (a[i + 7] += dt), lie = a[i + 11];
-      if (a[i + 1] > 0.004 || a[i + 4] > 0) {
+      if (t < 0) { /* it hangs */ } else if (a[i + 1] > 0.004 || a[i + 4] > 0) {
         a[i + 4] -= 13 * dt; const drag = Math.exp(-1.1 * dt); a[i + 3] *= drag; a[i + 5] *= drag;
         a[i] += a[i + 3] * dt; a[i + 1] += a[i + 4] * dt; a[i + 2] += a[i + 5] * dt;
         if (Math.abs(a[i]) > COURT.wide - 0.02 && Math.abs(a[i + 2]) < COURT.half + 1) { a[i] = Math.sign(a[i]) * (COURT.wide - 0.02); a[i + 3] *= -0.2; }

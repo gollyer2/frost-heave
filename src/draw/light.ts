@@ -40,6 +40,9 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`;
 
+/** What clear ice shows of the world around it: sky above, snow below, the sun. Follows the light of the place. */
+export const AIR = { uAirUp: { value: new THREE.Color() }, uAirMid: { value: new THREE.Color() }, uAirLow: { value: new THREE.Color() }, uAirSun: { value: new THREE.Color() } };
+
 /** Sun, sky and the soft light that comes from it. */
 export class Light {
   sun = new THREE.DirectionalLight(0xffffff, 1);
@@ -67,6 +70,8 @@ export class Light {
     this.sun.position.copy(this.dir).multiplyScalar(45); this.sun.color.set(m.sunCol); this.sun.intensity = m.sunPow;
     this.fill.color.set(m.up); this.fill.groundColor.set(m.low); this.fill.intensity = m.fill;
     this.u.uZenith.value.set(m.zenith); this.u.uMiddle.value.set(m.middle); this.u.uEdge.value.set(m.edge); this.u.uGlow.value.set(m.glow); this.u.uStars.value = m.stars;
+    AIR.uAirUp.value.set(m.zenith); AIR.uAirMid.value.set(m.edge); AIR.uAirSun.value.set(m.sunCol).multiplyScalar(m.sunPow);
+    AIR.uAirLow.value.set(m.sunCol).multiplyScalar((m.sunPow * Math.max(0.1, this.dir.y)) / Math.PI).add(new THREE.Color(m.up).multiplyScalar(m.fill / Math.PI));
     this.scene.fog = new THREE.Fog(m.haze, 45, m.hazeFar); this.exposure = m.exposure;
   }
 }

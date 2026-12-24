@@ -1,6 +1,6 @@
 import type { QualityName } from '../draw/stage.ts';
 import type { RivalName } from '../ai/styles.ts';
-import type { Power } from './tour.ts';
+import type { Power } from '../sim/ball.ts';
 
 export interface Settings { sound: number; music: number; sense: number; quality: QualityName | 'auto'; pace: number; shake: number }
 export interface Won { score: [number, number]; rally: number }

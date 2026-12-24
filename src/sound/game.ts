@@ -38,6 +38,16 @@ export class MatchSound {
       if (e.why === 'crumbled') x.play('crumble', { ...p, v: 1.1 }); else x.play(`burst_${size(e.value)}`, { ...p, v: e.why === 'past' ? 0.9 : 1.35, rate: deep(e.value), wet: 0.3 });
       this.heat = Math.min(1, this.heat + (e.why === 'past' ? 0.1 : 0.3)); if (e.why !== 'past' || e.value > 4) x.play('cheer', { v: 0.35 + e.value * 0.05, delay: 0.12, wet: 0.2, dull: 9000 });
     } else if (e.t === 'fall') x.play('bank', { x: e.x, z: e.z, v: 1.3, wet: 0.15 });
+    else if (e.t === 'ready') { if (e.side === 0) x.play('ready', { v: 0.8, wet: 0.2 }); }
+    else if (e.t === 'power') x.play(e.power === 'crystal' ? 'crystal' : e.power === 'echo' ? 'echo' : 'time_stop', { ...at, v: 1, rate: e.power === 'time' ? 1.12 : 1, wet: 0.3 });
+    else if (e.t === 'halt') { x.play('time_stop', { x: e.x, z: e.z, v: 1.2, wet: 0.25, spread: 0 }); x.play('time_tick', { x: e.x, z: e.z, v: 1.1, spread: 0, delay: 0.02 }); }
+    else if (e.t === 'tick') x.play('time_tick', { x: e.x, z: e.z, v: 1.25, spread: 0 });
+    else if (e.t === 'go') x.play('time_go', { x: e.x, z: e.z, v: 1.3, wet: 0.2, spread: 0 });
+    else if (e.t === 'echo') x.play('echo', { x: e.x, z: e.z, v: 0.9, wet: 0.35 });
+    else if (e.t === 'fade') x.play('burst_s', { x: e.x, z: e.z, v: 0.4, wet: 0.4, dull: 5000 });
+    else if (e.t === 'merge') { if (e.value) { x.play(`catch_${size(e.value)}`, { ...at, v: 1.1, rate: deep(e.value) * 1.06, wet: 0.2 }); this.heat = Math.min(1, this.heat + 0.12); } else x.play('crumble', { ...at, v: 0.7 }); if (e.perfect) x.play('perfect', { ...at, v: e.side === 0 ? 1.1 : 0.6, wet: 0.25, rate: 1.06 }); }
+    else if (e.t === 'glass') x.play('crystal_bounce', { x: e.x, z: e.z, v: 1.25, wet: 0.4 });
+    else if (e.t === 'shatter') { x.play('crystal', { x: e.x, z: e.z, v: 1.2, rate: 0.8, wet: 0.4 }); x.play('burst_s', { x: e.x, z: e.z, v: 0.8 }); }
     else if (e.t === 'over') x.play('horn_end', { v: 0.8, delay: 0.7, wet: 0.4 });
   }
 
@@ -59,10 +69,10 @@ export class MatchSound {
         else x.loop('swing_loop', 0.13 + radius(b.value) * 0.2, 1.2 - radius(b.value) * 0.8, a.x * 0.1);
       }
     }
-    const f = m.balls.find((b) => b.state === 'fly');
+    const f = m.balls.find((b) => b.state === 'fly' && b.wait <= 0);
     if (f && m.phase === 'rally') {
       const d = Math.hypot(f.x - ear.x, f.z - ear.z + 3), near = 1 / (1 + (d / 4.5) ** 2), v = Math.hypot(f.vx, f.vz);
-      x.loop(f.kind === 'skim' ? 'skim_loop' : 'fly_loop', 0.1 + near * 1.1, (0.75 + v * 0.022) * (f.by === 1 ? 1 + near * 0.25 : 1), (f.x - ear.x) / 6);
+      x.loop(f.kind === 'skim' ? 'skim_loop' : 'fly_loop', 0.1 + near * 1.1, (0.75 + v * 0.022) * (f.by === 1 ? 1 + near * 0.25 : 1) * (f.rush > 1 ? 1.35 : 1), (f.x - ear.x) / 6);
     }
     // The people. They go quiet when everything hangs on one ball.
     this.quiet += ((big && m.phase === 'rally' ? 1 : 0) - this.quiet) * (1 - Math.exp(-dt * 3));

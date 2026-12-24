@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { noInput, isSliding, inAir, type Athlete, type Input } from '../sim/athlete.ts';
-import type { Ball } from '../sim/ball.ts';
+import { aimedAt, type Ball } from '../sim/ball.ts';
 import { ahead, right, type Side } from '../sim/court.ts';
 import { Match, type MatchEvent } from '../sim/match.ts';
 import { kindOf } from '../sim/swing.ts';
-import { DT, radius } from '../sim/tune.ts';
+import { DT, POWER, radius } from '../sim/tune.ts';
 import type { Rival } from '../ai/rival.ts';
 import { BallView } from '../draw/ball.ts';
 import type { Figure, Pose } from '../draw/figure.ts';
@@ -14,6 +14,7 @@ import type { Controls } from './input.ts';
 
 const STEP = DT * 1000;
 const TAU = Math.PI * 2;
+const ICE = new THREE.Color('#bfe6fa');
 
 export interface Player { figure: Figure; dye: THREE.Color; brain: Rival | null }
 
@@ -26,6 +27,8 @@ export class Play {
   paused = false; guide = { path: true, ring: true };
   /** Nobody plays yet, but everybody breathes. */
   hold = false;
+  /** Time stands until you press: only in the very first lesson. */
+  still = false;
   /** Time runs this fast; a stop on impact is a moment at 0. */
   pace = 1;
   t = 0;
@@ -62,6 +65,7 @@ export class Play {
 
   /** Moves the sport on by this many milliseconds. */
   advance(ms: number, now: number) {
+    if (this.still) { if (!this.controls?.pressed) return; this.still = false; this.acc = STEP; }
     if (this.stop > 0) { const s = Math.min(this.stop, ms / 1000); this.stop -= s; ms -= s * 1000; }
     this.acc += ms * this.pace; this.real = now;
     while (this.acc >= STEP) {
@@ -106,11 +110,11 @@ export class Play {
   }
 
   private trail(b: Ball) {
-    if (b.state !== 'fly') return;
+    if (b.state !== 'fly' || b.wait > 0) return;
     const p = this.ballWas.get(b), r = radius(b.value), { marks, powder } = this.world;
     if (p && b.y - r < 0.09 && this.match.phase === 'rally') marks.groove(p.x, p.z, b.x, b.z, r * 0.62, 0.03 + r * 0.05);
     if (b.y - r < 0.2 && b.kind === 'skim') powder.lump(b.x, 0.05, b.z, b.vx * 0.25, 1.4, b.vz * 0.25, 1, 1.4, 0.022);
-    if (Math.random() < 0.35) powder.lump(b.x, b.y, b.z, b.vx * 0.55, 0.2, b.vz * 0.55, 1, 0.9, 0.012 + r * 0.02);
+    if (b.power !== 'crystal' && Math.random() < (b.rush > 1 ? 0.8 : 0.35)) powder.lump(b.x, b.y, b.z, b.vx * 0.55, 0.2, b.vz * 0.55, 1, 0.9, 0.012 + r * 0.02);
   }
 
   /** What an event looks like. */
@@ -131,6 +135,19 @@ export class Play {
       powder.lump(e.x, e.y, e.z, -Math.sign(e.x) * 1.6, 0.8, 0, 12, 1.8, 0.035);
     } else if (e.t === 'jump') { const a = m.a[e.side]; powder.lump(a.x, 0.04, a.z, 0, 1.2, 0, 8, 1.4, 0.03); marks.pit(a.x, a.z, 0.3, 0.035); }
     else if (e.t === 'land') { const a = m.a[e.side]; powder.lump(a.x, 0.04, a.z, 0, 1.1, 0, 14, 1.9, 0.035); powder.puff(a.x, 0.12, a.z, 0, 0.4, 0, 0.45, 0.5, 0.45); marks.pit(a.x, a.z, 0.4, 0.045); }
+    else if (e.t === 'power') {
+      // The ball turns special: its crust flies off.
+      const b = m.held(e.side)!, r = radius(e.value); powder.lump(b.x, b.y, b.z, 0, 0.9, 0, 18 + e.value * 3, 2.6, 0.03 + r * 0.06, e.power === 'crystal' ? undefined : this.players[e.side].dye, 0.5); powder.puff(b.x, b.y, b.z, 0, 0.3, 0, r * 2.2, 0.4, 0.5); this.freeze(0.045); if (e.side === 0) cam.knock(0.12, 0, 0, 0.04);
+    } else if (e.t === 'halt') {
+      // Even the crumbs of its trail stop in the air.
+      const b = m.balls.find((q) => q.wait > 0 && q.power === 'time'), r = radius(e.value); if (b) for (let k = 1; k < 15; k++) { const u = k * 0.011; powder.still(b.x - b.vx * u, b.y - b.vy * u, b.z - b.vz * u, POWER.beat, 2, r * 1.5, 0.018 + r * 0.045 * (1 - k / 18), this.players[e.side].dye, 0.45); }
+    } else if (e.t === 'go') { powder.puff(e.x, e.y, e.z, 0, 0.2, 0, 0.5, 0.35, 0.45); cam.knock(0.1); }
+    else if (e.t === 'echo') powder.lump(e.x, e.y, e.z, 0, 0.8, ahead(e.side) * 3, 8, 1.5, 0.03, this.players[e.side].dye, 0.6);
+    else if (e.t === 'fade') { powder.lump(e.x, e.y, e.z, 0, 0.8, -Math.sign(e.z) * 1.6, 14, 1.8, 0.04, this.players[e.side].dye, 0.6); powder.puff(e.x, e.y, e.z * 0.98, 0, 0.3, 0, 0.6, 0.45, 0.5); }
+    else if (e.t === 'merge') {
+      const b = m.held(e.side); powder.lump(e.x, e.y, e.z, 0, 1.2, 0, 14, 2, 0.035, this.players[b ? (e.side === 0 ? 1 : 0) : e.side].dye, 0.5); this.freeze(e.perfect ? 0.05 : 0.025); if (e.side === 0) cam.knock(0.14, 0, 0, 0.05);
+    } else if (e.t === 'glass') { powder.lump(e.x, e.y, e.z * 0.99, 0, 1, -Math.sign(e.z) * 3, 14, 2, 0.04); this.world.later(() => banks[e.z > 0 ? 0 : 1].dent(this.world.r, e.x, e.y, 0.13)); cam.knock(0.12); }
+    else if (e.t === 'shatter') { const r = radius(e.value); powder.lump(e.x, e.y, e.z, -e.vx * 0.2, 2, -e.vz * 0.18, 30 + e.value * 5, 3, 0.04 + r * 0.08, ICE); powder.puff(e.x, e.y, e.z, 0, 0.4, -e.vz * 0.05, 0.4 + r, 0.5, 0.5); cam.knock(0.2); }
     else if (e.t === 'point') this.burst(e);
     else if (e.t === 'fall') {
       const s = e.side, z = e.z; this.world.later(() => banks[s].shape(this.world.r, this.players[s].figure.group));
@@ -162,21 +179,22 @@ export class Play {
     const at: [THREE.Vector3 | null, THREE.Vector3 | null] = [null, null], size = [0, 0];
     for (const b of m.balls) {
       const v = this.view(b), q = this.ballNow.get(b), o = this.ballWas.get(b); if (!q) continue;
-      v.set(b.value, b.bands, [this.players[0].dye, this.players[1].dye]);
+      v.set(b.value, b.bands, [this.players[0].dye, this.players[1].dye]); v.as(b.echo ? 'ghost' : b.power === 'time' && b.rush > 1 ? 'snow' : b.power ?? 'snow', this.players[b.by].dye, b.power === 'time' && b.wait > 0 ? b.wait / POWER.beat : 1);
       this.v.copy(o ?? q).lerp(q, k);
-      if (b.state === 'fly') { const r = radius(b.value); if (b.kind === 'skim' || b.bounces) v.spin.set(b.vz / r, 0, -b.vx / r); else v.spin.set(b.vz * 0.35, b.kind === 'curve' ? b.bendX * 0.9 * ahead(b.by) : 2, -b.vx * 0.35); }
+      if (b.state === 'wait' || b.wait > 0) v.spin.set(0, 0.5, 0);
+      else if (b.state === 'fly') { const r = radius(b.value); if (b.kind === 'skim' || b.bounces) v.spin.set(b.vz / r, 0, -b.vx / r); else v.spin.set(b.vz * 0.35, b.kind === 'curve' ? b.bendX * 0.9 * ahead(b.by) : 2, -b.vx * 0.35); }
       else if (b.state === 'held' && m.a[b.by].swing) v.spin.set(0, -(TAU / 0.6) * m.a[b.by].swing!.way * (right(b.by) * ahead(b.by) > 0 ? 1 : -1) * -1, 0); else v.spin.set(b.state === 'pack' ? 3 : 0, b.state === 'pack' ? 2 : 0, 0);
-      v.update(this.v.x, this.v.y, this.v.z, dt); v.streak.update(v.mesh.position, v.mesh.scale.x, b.state === 'fly', this.players[b.by].dye, this.camera.cam.position, dt);
+      v.update(this.v.x, this.v.y, this.v.z, dt); v.streak.update(v.mesh.position, v.mesh.scale.x, b.state === 'fly' && b.wait <= 0, b.power === 'crystal' ? ICE : this.players[b.by].dye, this.camera.cam.position, dt, b.rush > 1 ? 0.13 : 0.2); v.extras(this.camera.cam, dt, b.state === 'fly' ? 0.05 : 0.11);
       if (b.state === 'held' || b.state === 'pack') { at[b.by] = v.mesh.position; size[b.by] = v.mesh.scale.x; }
     }
-    const seen = m.balls.find((b) => b.state === 'fly') ?? m.balls[0], eyes = seen && this.views.get(seen) ? this.ball3.copy(this.views.get(seen)!.mesh.position) : null;
+    const seen = m.balls.find((b) => b.state === 'fly' && aimedAt(b) === 0) ?? m.balls.find((b) => b.state === 'fly') ?? m.balls[0], eyes = seen && this.views.get(seen) ? this.ball3.copy(this.views.get(seen)!.mesh.position) : null;
     for (const s of [0, 1] as const) this.players[s].figure.look = eyes ?? this.head[s === 0 ? 1 : 0].copy(this.players[s === 0 ? 1 : 0].figure.group.position).setY(1.4);
     for (const s of [0, 1] as const) this.players[s].figure.update(m.a[s], this.poses[s], at[s], size[s], dt);
     const me = m.a[0], held = m.held(0), top = m.balls.reduce((q, b) => Math.max(q, b.value), 0), fallen = me.fell && me.fell.stage !== 'fly' ? me : null;
     const cam = this.camera; if (cam.mode === 'play' || cam.mode === 'bank') cam.mode = fallen && fallen.fell!.stage === 'lie' ? 'bank' : 'play';
     cam.update(this.poses[0], top, dt, fallen);
-    const c = this.controls, coming = m.phase === 'rally' ? m.balls.find((b) => b.by === 1 && b.state === 'fly') : undefined;
-    w.guide.update(me, held, coming, kindOf(me), c?.aim.x ?? 0, c?.aim.y ?? -6, dt, this.t, { path: !!c && !this.hold && this.guide.path && m.phase !== 'over', ring: this.guide.ring, aim: !!c && !this.hold && me.hands !== 'down' && m.phase !== 'over' });
+    const c = this.controls, flying = m.phase === 'rally' ? m.balls : [];
+    w.guide.update(me, held, flying, m.t + (k - 1) * DT, kindOf(me), c?.aim.x ?? 0, c?.aim.y ?? -6, dt, this.t, { path: !!c && !this.hold && this.guide.path && m.phase !== 'over', ring: this.guide.ring, aim: !!c && !this.hold && me.hands !== 'down' && m.phase !== 'over' });
     w.update(dt, this.camera.cam.position);
   }
 }
