@@ -40,7 +40,7 @@ const tryIt = (p: Power, what: string): Task => ({ pics: ['right'], text: `The $
 export const FIRST: Course = {
   title: 'Behind the house', end: 'That will do. They are waiting for you down at the lake.',
   tasks: [
-    { pics: ['run'], text: 'Feet first. Run to the ring.', drill: { gives: null }, times: 2, spots: [[-3, 4], [2.6, 6.5]], ok: () => false },
+    { pics: ['run'], text: 'Feet first. Run to the ring.', drill: { gives: null }, times: 2, spots: [[3, 4.2], [-2.2, 2.2]], ok: () => false },
     { pics: ['press'], text: 'A ring closes round you as the ball comes. Press when it is closed.', drill: { gives: { kind: 'drive', value: 1 } }, times: 3, pace: 0.8, waits: true, ok: timing, no: (e) => (e.t === 'miss' && e.side === 0 ? 'Too early.' : lostBy(e) ? 'Stand in its way, and press when the ring is closed.' : null) },
     { pics: ['hold'], text: 'Keep the button down, and the ball swings round you. Let go, and it leaves at the front.', more: 'Every turn makes it faster. After the third it falls apart.', drill: { gives: { kind: 'drive', value: 1 } }, times: 2, pace: 0.85, ok: (e) => e.t === 'throw' && e.side === 0 && e.turn >= 2 && (e.clean ? 'Exactly at the front: that is the fastest.' : true), no: (e) => (lostBy(e) === 'crumbled' ? 'That was a turn too many.' : e.t === 'throw' && e.side === 0 && e.turn < 2 ? 'Hold on for one more turn.' : null) },
     { pics: ['hold', 'move'], text: 'Your ball. Hold to pack it, let go to throw. The mouse aims: get it past me.', drill: { gives: null, takes: 'near' }, serve: 0, times: 2, ok: (e) => e.t === 'point' && e.side === 0 && (e.why === 'past' ? `Past me: half of ${e.value}.` : `You hit me! That counts all ${e.value}.`), no: (e) => (e.t === 'catch' && e.side === 1 ? 'Further away from me.' : null) },

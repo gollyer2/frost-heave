@@ -25,7 +25,7 @@ export class Ui {
       const step = (d: number) => { e.preventDefault(); all[(i + d + all.length) % all.length]?.focus(); };
       if (e.code === 'ArrowDown' || e.code === 'KeyS' || (e.code === 'ArrowRight' && !side)) step(1); else if (e.code === 'ArrowUp' || e.code === 'KeyW' || (e.code === 'ArrowLeft' && !side)) step(i < 0 ? 0 : -1);
       else if (e.code === 'Escape' && this.back && !e.repeat) { e.preventDefault(); this.sound('ui_back'); this.back(); }
-      else if ((e.code === 'Enter' || e.code === 'Space') && i < 0 && !e.repeat) { e.preventDefault(); this.main()?.click(); }
+      else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat && !side) { e.preventDefault(); (all[i] ?? this.main())?.click(); }
     });
     // A click beside the words does not take the choice away.
     addEventListener('mousedown', (e) => { if (this.screen && !(e.target as HTMLElement).closest?.('button,input')) e.preventDefault(); });
@@ -37,7 +37,9 @@ export class Ui {
   /** Shows a screen instead of the one before. back is what Escape does. */
   show(cls: string, kids: Kid[], back: (() => void) | null = null): HTMLElement {
     this.close(); const s = h('div', `screen ${cls}`, ...kids); this.root.append(s); this.screen = s; this.back = back;
-    this.quiet = true; this.main()?.focus({ preventScroll: true }); this.quiet = false;
+    const m = this.main(); this.quiet = true; m?.focus({ preventScroll: true });
+    // In a frame the page may not have the focus yet: the choice shows all the same.
+    if (!document.hasFocus()) m?.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); this.quiet = false;
     requestAnimationFrame(() => s.classList.add('in'));
     return s;
   }
@@ -55,7 +57,7 @@ export class Ui {
   menu(items: Item[], cls = ''): HTMLElement {
     const ball = h('i', 'roll'), n = h('nav', cls, ball, ...items.map((i) => this.button(i))); let x = 0, y = 0, turn = 0, set = false;
     n.addEventListener('focusin', (e) => {
-      const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+      const b = (e.target as HTMLElement).closest('button'); if (!b) return; for (const q of n.querySelectorAll('.here')) q.classList.remove('here'); b.classList.add('here');
       const row = n.classList.contains('row'), tx = row ? b.offsetLeft + b.offsetWidth / 2 : b.offsetLeft, ty = row ? b.offsetTop + b.offsetHeight : b.offsetTop + b.offsetHeight / 2;
       turn += ((row ? tx - x : ty - y) / (ball.offsetWidth || 20)) * 115; x = tx; y = ty; ball.style.transition = set ? '' : 'none'; set = true; ball.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${turn}deg)`;
     });

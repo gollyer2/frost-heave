@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { newAthlete, type Athlete } from '../sim/athlete.ts';
-import { COURT } from '../sim/tune.ts';
+import { COURT, FALL } from '../sim/tune.ts';
 import type { AthleteView, Cast } from './athlete.ts';
 import { dyeOf } from './dyes.ts';
 import type { Pose } from './figure.ts';
@@ -23,7 +23,7 @@ export class Winters {
   t = 0;
   /** Told when you hit the bank: how hard, 0 to 1, and where. */
   onHit: (k: number, x: number) => void = () => {};
-  private world: World; private cast: Cast; private kids: Kid[] = []; private next = 0; private x: number[] = []; private cx = 0; private vx = 0;
+  private world: World; private cast: Cast; private kids: Kid[] = []; private oda: AthleteView | null = null; private next = 0; private x: number[] = []; private cx = 0; private vx = 0;
 
   constructor(world: World, cast: Cast) {
     this.world = world; this.cast = cast;
@@ -48,6 +48,13 @@ export class Winters {
   row() {
     this.make(); const from = this.next; this.next = ALL.length;
     if (from < ALL.length) this.world.later(() => { for (let n = from; n < ALL.length; n++) { const k = this.kids[n % this.kids.length]; this.fresh(k, n); k.turn.visible = true; k.a.fell!.stage = 'lie'; k.a.handsT = 0.02; this.put(k, n, 1); k.view.update(k.a, k.p, null, 0, 1 / 60); this.world.banks[0].shape(this.world.r, k.turn); } });
+  }
+  /** The hole Oda left in her own bank, from the morning after the final on. */
+  hers(x: number) {
+    this.world.later(() => {
+      const v = (this.oda ??= this.cast.make('oda', dyeOf('oda'), 1)), a = newAthlete(1), z = -Z - FALL.deep; a.x = x; a.z = z; a.hands = 'down'; a.handsT = 0.02; a.fell = { T: FLY, x0: x, y0: 0, z0: z, x1: x, z1: z, rise: 0, stage: 'lie' };
+      v.fresh(); v.star = 0.95; v.update(a, { x, y: 0.12, z, angle: 0 }, null, 0, 1 / 60); v.group.updateMatrixWorld(true); this.world.banks[1].shape(this.world.r, v.group);
+    });
   }
   /** Fresh snow: nobody has been here yet. */
   reset() { this.next = 0; }

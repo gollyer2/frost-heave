@@ -42,6 +42,8 @@ export class Match {
   used: [number, number] = [0, 0];
   /** How many layers a new ball can be packed to. */
   pack: number = PACK.most;
+  /** Nobody knocks this one over: what would hit them, they catch. For Oda behind her own house. */
+  sure: [boolean, boolean] = [false, false];
   t = 0;
   /** What happened in the last step. */
   events: MatchEvent[] = [];
@@ -131,7 +133,7 @@ export class Match {
     const w = a.swing!, s = a.side;
     if (!i.down && w.gone < 0) w.gone = 0;
     if (a.push > 0) {
-      if (buriedBy(a)) return this.point(b, 'buried', s);
+      if (buriedBy(a) && !this.sure[s]) return this.point(b, 'buried', s);
     } else {
       const passed = turn(w, b.value, DT);
       if (passed) this.events.push({ t: 'pass', side: s, turn: w.passes, value: b.value });
@@ -216,14 +218,16 @@ export class Match {
     const open = a.hands === 'free' || (b.echo && a.hands === 'hold');
     if (b.state === 'stuck') {
       b.x += a.vx * dt; b.z += a.vz * dt;
-      if (b.since > CATCH.late || !open) { this.point(b, 'hit', s); return true; }
+      if (b.since > CATCH.late || !open) return this.struck(a, b);
     } else if (strikes(a, b, DT)) {
       // A press that comes a moment too late still counts, so the ball waits on the chest that long.
       if (open && highEnough(a, b) && b.since <= CATCH.late) { b.state = 'stuck'; if (b.since < 0) b.since = 0; }
-      else { this.point(b, 'hit', s); return true; }
+      else return this.struck(a, b);
     }
     return false;
   }
+
+  private struck(a: Athlete, b: Ball): true { if (this.sure[a.side]) this.catch(a, b, CATCH.late); else this.point(b, 'hit', a.side); return true; }
 
   /** In the bank for good. */
   private ends(b: Ball): void {

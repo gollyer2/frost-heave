@@ -20,7 +20,8 @@ nav { position: relative; display: flex; flex-direction: column; align-items: fl
 nav.row { flex-direction: row; justify-content: center; gap: calc(var(--u) * 3.4); }
 button { font: inherit; font-weight: 700; font-size: calc(var(--u) * 2.05); line-height: 1.2; white-space: nowrap; color: var(--ink); background: none; border: 0; margin: 0; padding: calc(var(--u) * 0.35) 0 calc(var(--u) * 0.35) calc(var(--u) * 2.5); cursor: pointer; text-align: left; letter-spacing: inherit; transition: color 0.15s; }
 button small { display: block; font-weight: 400; font-size: calc(var(--u) * 1.15); color: var(--soft); }
-button:focus { outline: none; color: var(--blue); }
+button:focus { outline: none; }
+button:focus, nav button.here { color: var(--blue); }
 button:disabled { color: #8c9bbd; cursor: default; }
 nav.row button { padding: 0 calc(var(--u) * 0.4) calc(var(--u) * 1.5); text-align: center; }
 .roll { position: absolute; left: 0; top: 0; width: calc(var(--u) * 1.55); height: calc(var(--u) * 1.55); background: var(--ball) center / 100% no-repeat; filter: drop-shadow(0 calc(var(--u) * 0.12) calc(var(--u) * 0.16) rgba(30, 50, 110, 0.45)); transition: transform 0.26s cubic-bezier(0.3, 0.8, 0.35, 1); pointer-events: none; }
