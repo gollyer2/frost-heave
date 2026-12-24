@@ -21,6 +21,12 @@ test('always where they are not is a habit too', () => {
   assert.deepEqual([m.next(-1).to, m.next(1).to], [1, -1]); assert.equal(m.next(1).bet, 'open'); assert.ok(m.next(1).sure > 0.6);
 });
 
+test('always straight at them is a habit too, wherever they happen to stand', () => {
+  const m = fed([0.2, 0.1], [2.4, 1.9], [-1.2, -1.9], [1.7, 1.2], [-2.6, -2.2]), g = m.next(1.4);
+  assert.equal(g.bet, 'me'); assert.equal(g.to, 0); assert.ok(g.sure > 0.6, `${g.sure}`); assert.ok(m.fits(g, 1.9, 1.4), 'half a step beside them is still at them'); assert.ok(!m.fits(g, -1.2, 1.4), 'but not the other side of the middle');
+  const n = fed([4], [3.8], [4.1]), h = n.next(0); assert.ok(n.fits(h, 3.5, 0)); assert.ok(!n.fits(h, 0, 0));
+});
+
 test('whoever always throws into the gap: that is known even before there is a gap', () => {
   assert.ok(new Memory().open < 0.05); assert.ok(fed([4, -1], [-4, 1], [4, -0.8], [-4, 1.2], [4, -1]).open > 0.6); assert.ok(fed([4, 1], [-4, -1], [4, 0.8], [0, 1.2], [4, 1]).open < 0.05);
 });
