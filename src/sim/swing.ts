@@ -1,7 +1,7 @@
 import { inAir, isSliding, type Athlete, type Swing } from './athlete.ts';
 import { ahead, right } from './court.ts';
 import type { Ball, Kind } from './ball.ts';
-import { BODY, CATCH, SWING, THROW, radius, turnTime } from './tune.ts';
+import { BODY, CATCH, COURT, SWING, THROW, radius, turnTime } from './tune.ts';
 
 const TURN = Math.PI * 2;
 
@@ -59,6 +59,8 @@ export function turn(s: Swing, value: number, dt: number): boolean {
 
 /** How far from the body the ball swings, and how high. */
 export const orbit = (value: number) => 0.4 + radius(value) * 0.87;
+/** How far from the middle you can stand and still swing it between the walls. */
+export const elbow = (value: number) => COURT.wide - orbit(value) - radius(value) - 0.02;
 export function orbitHeight(a: Athlete, value: number): number {
   const r = radius(value);
   if (isSliding(a)) return Math.max(0.42, r + 0.08);

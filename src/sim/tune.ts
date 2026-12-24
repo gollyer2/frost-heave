@@ -44,6 +44,7 @@ export const SWING = {
   turns: 3,
   clean: 0.06, // letting go this close to the front makes the throw clean
   slip: 0.75, // the first turn after a slip catch takes this part of the time
+  aside: 5.5, // m/s: how fast a ball that needs room takes you away from the ice
 };
 
 export const THROW = {

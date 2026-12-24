@@ -1,7 +1,7 @@
 import { buriedBy, inAir, isSliding, knock, move, newAthlete, tumble, type Athlete, type Input } from './athlete.ts';
 import { aimedAt, fly, halts, launch, newBall, type Ball, type Kind, type Power } from './ball.ts';
 import { ahead, other, right, type Side } from './court.ts';
-import { highEnough, inReach, kindOf, lateFor, newSwing, orbit, orbitHeight, seen, strikes, turn } from './swing.ts';
+import { highEnough, inReach, kindOf, lateFor, newSwing, elbow, orbit, orbitHeight, seen, strikes, turn } from './swing.ts';
 import { BODY, CATCH, DT, PACK, POINTS, POWER, REST, SWING, THROW, pushOf, pushTime, radius, speedOf } from './tune.ts';
 
 export type Why = 'hit' | 'past' | 'buried' | 'crumbled';
@@ -132,6 +132,8 @@ export class Match {
   private swinging(a: Athlete, b: Ball, i: Input): void {
     const w = a.swing!, s = a.side;
     if (!i.down && w.gone < 0) w.gone = 0;
+    // Nobody can swing a ball through the ice: a heavy one takes you a step away from it.
+    const over = Math.abs(a.x) - elbow(b.value); if (over > 0) { a.x -= Math.sign(a.x) * Math.min(over, SWING.aside * DT); if (a.vx * a.x > 0) a.vx = 0; }
     if (a.push > 0) {
       if (buriedBy(a) && !this.sure[s]) return this.point(b, 'buried', s);
     } else {

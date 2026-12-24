@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { speedOf, SWING, THROW, pushTime, turnTime } from '../src/sim/tune.ts';
+import { COURT, DT, speedOf, SWING, THROW, pushTime, radius, turnTime } from '../src/sim/tune.ts';
 import type { Input } from '../src/sim/athlete.ts';
+import { Match } from '../src/sim/match.ts';
 import { find, incoming, play } from './help.ts';
 
 /** Catches perfectly, lets go `after` seconds later and tells how the ball leaves. */
@@ -80,4 +81,21 @@ test('the ball stays an arm away from the body while it swings, and goes all the
     seen.add(Math.floor(((Math.atan2(b.x - a.x, b.z - a.z) + Math.PI) / Math.PI) * 4) % 8);
   });
   assert.equal(seen.size, 8);
+});
+
+test('whoever swings a ball beside the ice steps away from it, so that the ball never goes through the wall', () => {
+  for (const value of [1, 4, 9]) for (const side of [-1, 1]) {
+    const m = new Match(); m.a[0].x = side * 4.35; m.a[0].z = 5; m.give(0, value); let last = m.a[0].x, worst = 0, fastest = 0;
+    play(m, 1.4, { hold: [[0, 9]], at: () => ({ mx: side }) }, {}, (t) => {
+      const b = m.held(0), a = m.a[0]; if (!b) return;
+      if (t > 0.25) worst = Math.max(worst, Math.abs(b.x) + radius(b.value) - COURT.wide);
+      fastest = Math.max(fastest, Math.abs(a.x - last) / DT); last = a.x;
+    });
+    assert.ok(worst < 0.03, `ball of ${value} at ${side}: ${worst.toFixed(2)} m inside the ice`);
+    assert.ok(fastest < 7, `${fastest.toFixed(1)} m/s is a jump, not a step`);
+  }
+});
+
+test('in the middle of the court a ball in the mitts takes nobody anywhere', () => {
+  const m = new Match(); m.a[0].x = 2; m.give(0, 9); play(m, 0.6, { hold: [[0, 9]] }); assert.equal(m.a[0].x, 2);
 });
