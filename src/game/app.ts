@@ -401,9 +401,9 @@ export class App {
     for (const n of ['0', '1', 'end']) world.keep(n); world.give('end'); world.update(0, stage.cam.position); await next();
     world.mood('night'); stage.render(0); await next(); world.go('yard'); world.mood('dawn'); for (let i = 0; i < 2; i++) { stage.render(0); await next(); } world.go('lake'); world.mood('day');
     for (const v of all) world.scene.remove(v.group);
-    // Sheets and the panel of the lesson as well: a browser takes its time over the first of each kind.
-    const cover = document.querySelector<HTMLElement>('#load'); if (cover) cover.style.opacity = '0.99'; this.hud(true); this.panel.replaceChildren(h('p', 'soft', '.'), h('div', 'pics', pic('run'), pic('press')), h('p', 'text', '.')); this.panel.classList.add('in'); this.ui.show('cup sheet', [h('div', 'in-sheet', h('h2', '', '.'), h('p', '', '.'))]);
-    for (let i = 0; i < 5; i++) await next(); this.ui.close(); this.panel.classList.remove('in'); this.hud(false); if (cover) cover.style.opacity = '';
+    // Sheets, captions and the panel of the lesson as well: a browser takes its time over the first of each kind, and once more when it has come to rest.
+    const cover = document.querySelector<HTMLElement>('#load'); if (cover) cover.style.opacity = '0.99'; this.hud(true); this.tell('Winter'); this.panel.replaceChildren(h('p', 'soft', 'Ball'), h('div', 'pics', pic('run'), pic('press')), h('p', 'text', 'Ball'), h('div', 'dots', h('i', 'dot'), h('i', 'dot on'))); this.panel.classList.add('in'); this.ui.show('cup sheet', [h('div', 'in-sheet', h('h2', '', 'Ball'), h('p', '', 'Ball'))]);
+    await new Promise((f) => setTimeout(f, 480)); await next(); await next(); this.ui.close(); this.panel.classList.remove('in'); this.tell(''); this.hud(false); if (cover) cover.style.opacity = '';
     this.leave(); world.clear();
   }
 
