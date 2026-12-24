@@ -89,19 +89,21 @@ export function limb(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Ob
 }
 
 /** A tail of cloth or hair: every joint falls, swings and stays outside the body. */
+interface Hang { stiff: number; drag: number; keep: THREE.Bone | null; r: number; /** How much of the drag comes from the air (1, a scarf) and not from the thing itself (0, a rope). */ air?: number; /** How hard it is pulled down. */ fall?: number }
 export class Tail {
-  private j: { b: THREE.Bone; rest: THREE.Quaternion; tip: THREE.Vector3; v: THREE.Vector3; len: number; dir: THREE.Vector3 }[]; private o: { stiff: number; drag: number; keep: THREE.Bone | null; r: number }; private left = 0;
-  constructor(bones: THREE.Bone[], o: { stiff: number; drag: number; keep: THREE.Bone | null; r: number }) {
-    this.o = o; this.j = bones.map((b, i) => { const n = bones[i + 1]; const d = n ? n.position.clone() : new THREE.Vector3(0, bones[i].position.length(), 0); return { b, rest: b.quaternion.clone(), tip: new THREE.Vector3(NaN), v: new THREE.Vector3(), len: d.length(), dir: d.clone().normalize() }; });
+  private j: { b: THREE.Bone; rest: THREE.Quaternion; tip: THREE.Vector3; v: THREE.Vector3; at: THREE.Vector3; len: number; dir: THREE.Vector3 }[]; private o: Hang; private left = 0; private go = new THREE.Vector3();
+  constructor(bones: THREE.Bone[], o: Hang) {
+    this.o = o; this.j = bones.map((b, i) => { const n = bones[i + 1]; const d = n ? n.position.clone() : new THREE.Vector3(0, bones[i].position.length(), 0); return { b, rest: b.quaternion.clone(), tip: new THREE.Vector3(NaN), v: new THREE.Vector3(), at: new THREE.Vector3(), len: d.length(), dir: d.clone().normalize() }; });
   }
   reset() { for (const q of this.j) q.tip.x = NaN; }
   update(dt: number, wind: THREE.Vector3) {
     this.left = Math.min(this.left + dt, 0.05); const H = 1 / 120, steps = Math.floor(this.left / H); this.left -= steps * H;
     for (const q of this.j) {
       q.b.quaternion.copy(q.rest); q.b.updateWorldMatrix(false, true); placeOf(q.b, A); q.b.getWorldQuaternion(W); X.copy(q.dir).applyQuaternion(W); Y.copy(A).addScaledVector(X, q.len);
-      if (Number.isNaN(q.tip.x) || q.tip.distanceTo(A) > 2) { q.tip.copy(Y); q.v.set(0, 0, 0); }
+      if (Number.isNaN(q.tip.x) || q.tip.distanceTo(A) > 2) { q.tip.copy(Y); q.v.set(0, 0, 0); q.at.copy(A); }
+      const go = this.go, own = 1 - (this.o.air ?? 1), k = 1 - Math.exp(-this.o.drag * H), fall = this.o.fall ?? 9; if (steps) { go.subVectors(A, q.at).multiplyScalar(own / (steps * H)); q.at.copy(A); }
       for (let s = 0; s < steps; s++) {
-        q.v.addScaledVector(Z.subVectors(Y, q.tip), this.o.stiff * H); q.v.y -= 9 * H; q.v.addScaledVector(wind, H); q.v.multiplyScalar(Math.exp(-this.o.drag * H)); q.tip.addScaledVector(q.v, H);
+        q.v.addScaledVector(Z.subVectors(Y, q.tip), this.o.stiff * H); q.v.y -= fall * H; q.v.addScaledVector(wind, H * (1 - own)); q.v.lerp(go, k); q.tip.addScaledVector(q.v, H);
         if (this.o.keep) { placeOf(this.o.keep, B); const dx = q.tip.x - B.x, dz = q.tip.z - B.z, d = Math.hypot(dx, dz) || 1e-3; if (d < this.o.r && q.tip.y < B.y + 0.35) { q.tip.x = B.x + (dx / d) * this.o.r; q.tip.z = B.z + (dz / d) * this.o.r; const vn = (q.v.x * dx + q.v.z * dz) / d; if (vn < 0) { q.v.x -= (vn * dx) / d; q.v.z -= (vn * dz) / d; } } }
         Z.subVectors(q.tip, A).setLength(q.len); q.tip.copy(A).add(Z); Z.normalize(); q.v.addScaledVector(Z, -q.v.dot(Z));
       }

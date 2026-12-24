@@ -17,7 +17,7 @@ import { MatchSound } from '../sound/game.ts';
 import type { Mixer } from '../sound/mixer.ts';
 import { pic, specialPicture } from '../ui/pics.ts';
 import { h, Ui } from '../ui/ui.ts';
-import type { Camera } from './camera.ts';
+import type { Camera, Shot } from './camera.ts';
 import type { Controls } from './input.ts';
 import { Lesson, type Board } from './lesson.ts';
 import { FIRST, NAMES, WARM, type Course } from './lessons.ts';
@@ -30,9 +30,21 @@ const PICTURES: Partial<Record<Power, string>> = {};
 const WHY = { hit: 'Hit', past: 'Past', buried: 'Buried', crumbled: 'Crumbled' } as const;
 const ABOUT: Record<Power, string> = { time: 'Stops in the air, ticks twice, then flies on twice as fast.', echo: 'The same throw comes again a moment later. The second one counts half.', crystal: 'Bounces off the snowbanks too. Counts only when it hits, but then in full.' };
 const ODA = TOUR[TOUR.length - 1];
+/** What a match is remembered by: what was good, and what most points were lost to. */
+const blank = () => ({ rally: 0, heavy: 0, perfect: 0, early: 0, late: 0, past: 0, buried: 0, crumbled: 0 });
+const HELP = {
+  early: (n: string) => `You pressed too early ${n}. Wait until the ring has closed.`, late: (n: string) => `The ball was quicker than you ${n}. Press the moment the ring closes.`, past: (n: string) => `It flew past you ${n}. Run to the ring in the snow first, then think of the catch.`,
+  buried: (n: string) => `A heavy ball pushed you into the bank ${n}. Take a few steps forward before you catch it.`, crumbled: (n: string) => `Your ball fell apart ${n}. Three turns are the most it can take.`,
+};
 /** How a name and a number of points are thrown into the snow. */
 const NAME = (who: Who) => ({ size: 230, col: DYES[who] }), NUMBER = (who: Who) => ({ size: 210, col: DYES[who], thick: 160 });
 const times = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/** The first look at the lake, and the northern lights before the final: from, to, seconds. */
+const ARRIVE: Partial<Record<Who, [Shot, Shot, number]>> = {
+  bruno: [[2.6, 9.5, 17, 0.2, 0, -2, 46], [1.1, 3.7, 9.4, 0.1, 1.5, -9, 46], 3.2],
+  oda: [[1.0, 1.35, 5.0, 0.2, 9.4, -10, 58], [0.3, 1.5, 0.2, -0.3, 2.0, -9, 43], 4.2],
+};
 
 /** Leads from the title to the cup, through every match and back. */
 export class App {
@@ -42,7 +54,7 @@ export class App {
   private shout = h('div', 'shout'); private under = h('div', 'under'); private hint = h('div', 'hint'); private name = h('div', 'name'); private panel = h('div', 'task'); private noted = h('p', 'note'); private charge = h('div', 'charge'); private charged = ''; private tale = h('div', 'tale'); private tally = h('div', 'tally');
   /** Something that goes on in every picture of a planned scene. */
   private each: ((dt: number) => void) | null = null; private served = 0; private todo: { at: number; f: () => void }[] = [];
-  private rally = 0; private count = { rally: 0, heavy: 0, perfect: 0 }; private sets: [number, number] = [0, 0];
+  private rally = 0; private count = blank(); /** Matches lost to the same rival, one after the other. */ private lost = 0; private missed = -9; private sets: [number, number] = [0, 0];
 
   constructor(k: Kit) {
     this.k = k; this.sound = new MatchSound(k.mixer); this.title = new Title(k.world, k.cast); this.winters = new Winters(k.world, k.cast); const { ui, title, controls } = this.all();
@@ -96,6 +108,7 @@ export class App {
     const next = TOUR.find((s) => !this.save.won[s.who]) ?? TOUR[TOUR.length - 1], pick = at ?? next; this.settle(); this.enter('cup'); this.hud(false);
     const about = h('div', 'about'); let fresh = true;
     const show = (s: Stop) => {
+      if (this.stop !== s) this.lost = 0;
       if (this.stop !== s || !this.play || fresh) { fresh = false; this.stop = s; this.swap(() => { this.prepare(s); this.face(); }); }
       const w = this.save.won[s.who]; about.style.setProperty('--them', DYES[s.who]); about.replaceChildren(h('p', '', h('b', '', s.is)), h('p', '', s.tip), h('p', 'soft', w ? `You won ${w.score[0]} : ${w.score[1]}. Longest rally: ${times(w.rally, 'catch', 'catches')}.` : s.sets > 1 ? 'The final. Best of three.' : `First to ${s.target}.`));
     };
@@ -118,7 +131,7 @@ export class App {
     const p = (this.play = new Play(world, camera, controls, [{ figure: you, dye: dyeOf('you'), brain: null }, { figure: them, dye: dyeOf(s.who), brain: new Rival(1, STYLES[s.who], Math.floor(Math.random() * 1e6)) }], { first: 0, target: s.target })); world.mood(yard ? 'dawn' : s.mood);
     p.match.powers = [this.own(), (STYLES[s.who] as Style).powers ?? []];
     forget(DYES.you, DYES[s.who]); soon(s.name, NAME(s.who)); if (!yard) for (let i = 1; i <= 9; i++) for (const w of ['you', s.who] as Who[]) soon(`+${i}`, NUMBER(w));
-    p.hold = true; p.pace = this.slow; p.onEvent = (e, m) => this.event(e, m); p.onStep = (_, x, z, v) => this.sound.step(x, z, v); world.stadium?.dyes(dyeOf('you'), dyeOf(s.who)); this.rally = 0; if (!this.sets[0] && !this.sets[1]) this.count = { rally: 0, heavy: 0, perfect: 0 }; controls.clear();
+    p.hold = true; p.pace = this.slow; p.onEvent = (e, m) => this.event(e, m); p.onStep = (_, x, z, v) => this.sound.step(x, z, v); world.stadium?.dyes(dyeOf('you'), dyeOf(s.who)); this.rally = 0; if (!this.sets[0] && !this.sets[1]) this.count = blank(); controls.clear();
   }
 
   // ---- the lesson
@@ -168,18 +181,20 @@ export class App {
 
   /** What there is to learn comes first. */
   begin() {
-    this.settle(); const s = this.stop, c = WARM[s.who]; this.sets = [0, 0]; this.count = { rally: 0, heavy: 0, perfect: 0 }; this.ui.close();
-    if (c && !this.save.learned.includes(s.who)) this.teach(c, () => { this.save.learned.push(s.who); store(this.save); this.swap(() => { this.prepare(s); this.intro(); }); }); else this.intro();
+    this.settle(); const s = this.stop, c = WARM[s.who]; this.sets = [0, 0]; this.count = blank(); this.ui.close();
+    if (c && !this.save.learned.includes(s.who)) this.teach(c, () => { this.save.learned.push(s.who); store(this.save); this.swap(() => { this.prepare(s); this.intro(true); }); }); else this.intro(true);
   }
 
   /** The same rival again, for a new match or for the next set. */
   private again(from0 = false) { const s = this.stop; this.ui.close(); if (from0) this.sets = [0, 0]; this.swap(() => { this.prepare(s); this.intro(); }); }
 
-  private intro() {
-    this.enter('intro'); this.ui.close(); const { camera, controls, mixer } = this.k, s = this.stop; void controls.lock(); this.hud(true);
-    camera.show([0.9, 1.05, -3.5, -0.55, 1.1, -6, 34], [-2.1, 1.75, -2.6, -0.8, 0.95, -6, 42], 3.2, 0.45); mixer.play('horn', { v: 0.75, wet: 0.45 });
-    this.name.replaceChildren(dyed(s.name, NAME(s.who)), h('p', '', s.tip)); this.name.classList.add('in');
-    this.then(3.1, () => this.go());
+  private intro(first = false) {
+    this.enter('intro'); this.ui.close(); const { camera, controls, mixer } = this.k, s = this.stop, way = first && !this.save.won[s.who] ? ARRIVE[s.who] : undefined; void controls.lock(); this.hud(true); mixer.play('horn', { v: 0.75, wet: 0.45 });
+    const meet = (glide: number) => {
+      camera.show([0.9, 1.05, -3.5, -0.55, 1.1, -6, 34], [-2.1, 1.75, -2.6, -0.8, 0.95, -6, 42], 3.2, glide);
+      this.name.replaceChildren(dyed(s.name, NAME(s.who)), h('p', '', s.tip)); this.name.classList.add('in'); this.then(3.1, () => this.go());
+    };
+    if (way) { camera.show(way[0], way[1], way[2]); this.then(way[2], () => meet(0.8)); } else meet(0.45);
   }
 
   private go() {
@@ -194,6 +209,8 @@ export class App {
   private event(e: MatchEvent, m: Match) {
     this.sound.event(e, m); const { play } = this;
     if (e.t === 'throw' && e.side === 0) this.served++;
+    if (e.t === 'miss' && e.side === 0) this.missed = m.t;
+    if (e.t === 'point' && e.side === 1) this.count[e.why === 'buried' || e.why === 'crumbled' ? e.why : m.t - this.missed < 0.6 ? 'early' : e.why === 'hit' ? 'late' : 'past']++;
     if (e.t === 'catch') { this.rally++; this.count.rally = Math.max(this.count.rally, this.rally); this.count.heavy = Math.max(this.count.heavy, e.value); if (e.perfect && e.side === 0) this.count.perfect++; }
     if (e.t === 'point') {
       this.rally = 0; const who = e.side === 0 ? 'you' : this.stop.who, mine = e.side === 0;
@@ -206,7 +223,7 @@ export class App {
 
   /** The snowball you carry and how full its charge is. Shown only once you have one. */
   private fill() {
-    const p = this.play, own = p?.match.powers[0][0], a = p?.match.a[0], n = a?.perfects ?? 0, held = p?.match.held(0), full = n >= POWER.need, now = own && this.ui.hud.style.display !== 'none' ? `${own}${n}${full && held?.state === 'held' && !held.power}` : '';
+    const p = this.play, own = p?.match.powers[0][0], a = p?.match.a[0], n = a?.perfects ?? 0, held = p?.match.held(0), full = n >= POWER.need, now = own && this.where !== 'intro' && this.ui.hud.style.display !== 'none' ? `${own}${n}${full && held?.state === 'held' && !held.power}` : '';
     if (now === this.charged) return; const was = this.charged; this.charged = now; this.charge.classList.toggle('in', !!now); if (!now || !own) return;
     this.charge.classList.toggle('full', full); this.charge.classList.toggle('use', now.endsWith('true'));
     const im = h('img'); im.src = PICTURES[own] ??= specialPicture(own); im.alt = NAMES[own];
@@ -217,7 +234,8 @@ export class App {
   private big(m: Match) { const v = m.balls.reduce((q, b) => Math.max(q, b.value), 0); return m.phase === 'rally' && v > 1 && m.score.some((s) => s + v >= m.target); }
 
   private over(won: boolean) {
-    const { controls, camera, mixer } = this.k, m = this.play!.match, s = this.stop; this.enter('after'); controls.live = false; controls.clear(); this.say(null); this.then(1.45, () => this.under.classList.remove('in')); this.sets[won ? 0 : 1]++; const done = Math.max(...this.sets) >= s.sets, gift = won && done && s.gives && !this.save.won[s.who] ? s.gives : null; if (gift) this.save.power = gift;
+    const { controls, camera, mixer } = this.k, m = this.play!.match, s = this.stop; this.enter('after'); this.missed = -9; controls.live = false; controls.clear(); this.say(null); this.then(1.45, () => this.under.classList.remove('in')); this.sets[won ? 0 : 1]++; const done = Math.max(...this.sets) >= s.sets, gift = won && done && s.gives && !this.save.won[s.who] ? s.gives : null; if (gift) this.save.power = gift;
+    if (done) this.lost = won ? 0 : this.lost + 1;
     if (!done) { /* the next set decides */ } else if (won) { const was = this.save.won[s.who], w = { score: [...(s.sets > 1 ? this.sets : m.score)] as [number, number], rally: this.count.rally }; if (!was || w.score[1] < was.score[1]) this.save.won[s.who] = w; } else this.save.lost[s.who] = (this.save.lost[s.who] ?? 0) + 1;
     this.save.heaviest = Math.max(this.save.heaviest, this.count.heavy); store(this.save);
     const a = m.a[won ? 0 : 1], f = won ? -1 : 1;
@@ -230,17 +248,22 @@ export class App {
   /** Between two sets of the final. */
   private between(won: boolean, m: Match) {
     const [a, b] = this.sets, s = this.stop, last = a === b;
-    this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? 'This set is yours' : `${s.name} takes this set`), h('div', 'big', `${m.score[0]} : ${m.score[1]}`)), h('p', '', last ? 'One set each. The next one decides.' : won ? 'One more like that.' : 'You need the next two.'),
+    this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? 'This set is yours' : `${s.name} takes this set`), h('div', 'big', `${m.score[0]} : ${m.score[1]}`)), h('p', '', last ? 'One set each. The next one decides.' : won ? 'One more like that.' : 'You need the next two.'), this.advice(won),
       this.ui.menu([{ text: last ? 'The last set' : 'Next set', go: () => this.again(), first: true }, { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
   }
+
+  /** What would have helped most, after a match that went wrong. */
+  private advice(won: boolean) { if (won) return null; const c = this.count, [k] = (Object.keys(HELP) as (keyof typeof HELP)[]).sort((a, b) => c[b] - c[a]); return c[k] < 2 ? null : h('p', 'tip', HELP[k](times(c[k], 'time'))); }
 
   private result(won: boolean, m: Match, gift: Power | null) {
     const s = this.stop, i = TOUR.findIndex((q) => q.who === s.who), next = TOUR[i + 1], c = this.count, end = s.sets > 1 ? this.sets : m.score;
     const go = won && !next ? { text: 'Go home', go: () => this.home(), first: true } : won && next ? { text: `Next: ${next.name}`, go: () => this.toCup(next), first: true } : { text: 'Once more', go: () => this.again(true), first: true };
+    // Twice in a row against the same rival: offer more time to see the ball. Nobody has to take it, and nothing happens behind your back.
+    const set = this.save.set, slower = won || this.lost < 2 || set.pace <= 0.7 ? 0 : set.pace > 0.85 ? 0.85 : 0.7;
     this.ui.show('sheet', [h('div', 'in-sheet', h('div', '', h('p', 'soft', won ? `You beat ${s.name}` : `${s.name} wins this one`), h('div', 'big', `${end[0]} : ${end[1]}`)),
-      h('div', 'stats', h('span', '', 'Longest rally'), h('b', '', times(c.rally, 'catch', 'catches')), h('span', '', 'Heaviest ball'), h('b', '', `${c.heavy}`), h('span', '', 'Perfect catches'), h('b', '', `${c.perfect}`)),
+      h('div', 'stats', h('span', '', 'Longest rally'), h('b', '', times(c.rally, 'catch', 'catches')), h('span', '', 'Heaviest ball'), h('b', '', `${c.heavy}`), h('span', '', 'Perfect catches'), h('b', '', `${c.perfect}`)), this.advice(won),
       gift ? this.special(gift, `${s.name} gives you the ${NAMES[gift]}`, 'Three perfect catches fill it. Then press the right button while the ball is in your mitts.') : null,
-      this.ui.menu([go, ...(won ? [{ text: 'Once more', go: () => this.again(true) }] : []), { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
+      this.ui.menu([go, ...(won ? [{ text: 'Once more', go: () => this.again(true) }] : []), ...(slower ? [{ text: 'Once more, but slower', note: `${Math.round(slower * 100)} %`, go: () => { set.pace = slower; this.apply(); store(this.save); this.lost = 0; this.again(true); } }] : []), { text: 'Back to the cup', go: () => this.toCup(s) }]))], () => this.toCup(s));
   }
 
   /** A special snowball with its picture and what it does. */

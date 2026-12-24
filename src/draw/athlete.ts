@@ -77,7 +77,7 @@ export class AthleteView implements Figure {
     this.feet = (['L', 'R'] as const).map((s, i) => ({ hip: this.b['Thigh' + s], knee: this.b['Shin' + s], ankle: this.b['Foot' + s], toe: this.b['Toe' + s], on: false, x: 0, z: 0, ox: 0, oz: 0, step: -1, fx: 0, fz: 0, lift: 0, side: i ? -1 : 1 }));
     this.arms = (['L', 'R'] as const).map((s, i) => ({ up: this.b['UpperArm' + s], low: this.b['LowerArm' + s], hand: this.b['Hand' + s], palm: new THREE.Vector3(0, 0.1, -0.05), side: i ? -1 : 1, k: 0 }));
     const has = (l: string[]) => l.map((k) => this.b[k]).filter(Boolean);
-    if (!o.bare) this.tails.push(new Tail(has(['Scarf1', 'Scarf2', 'Scarf3', 'Scarf4']), { stiff: 34, drag: 3.4, keep: this.b.Chest, r: 0.2 })); if (who === 'sanna' || who === 'oda') this.tails.push(new Tail(has(['Braid1', 'Braid2', 'Braid3']), { stiff: 40, drag: 3.6, keep: this.b.Chest, r: 0.19 }));
+    if (!o.bare) this.tails.push(new Tail(has(['Scarf1', 'Scarf2', 'Scarf3', 'Scarf4']), { stiff: 34, drag: 3.4, keep: this.b.Chest, r: 0.2 })); if (who === 'sanna' || who === 'oda') this.tails.push(new Tail(has(['Braid1', 'Braid2', 'Braid3']), { stiff: 30, drag: 6, keep: this.b.Chest, r: 0.19, air: 0.15, fall: 22 }));
     this.root.scale.setScalar(this.size);
   }
 

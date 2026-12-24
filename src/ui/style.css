@@ -7,6 +7,8 @@ html, body { margin: 0; height: 100%; background: #dde7f5; overflow: hidden; use
 canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; font: 400 calc(var(--u) * 1.5) / 1.38 Frost, system-ui, sans-serif; color: var(--ink); letter-spacing: 0.01em; }
 #ui h1, #ui h2, #ui p { margin: 0; font-weight: 400; }
+/* No single word alone in the last line. */
+#ui p { text-wrap: balance; }
 #ui h2 { font-weight: 700; font-size: calc(var(--u) * 3.6); line-height: 1.05; }
 #ui b { font-weight: 700; }
 
@@ -151,5 +153,6 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 calc(var
 .pick button:focus { color: var(--blue); }
 .stats { display: grid; grid-template-columns: auto auto; gap: calc(var(--u) * 0.4) calc(var(--u) * 2.2); justify-content: start; }
 .stats b { text-align: right; }
+.tip { max-width: calc(var(--u) * 30); }
 .big { font-weight: 700; font-size: calc(var(--u) * 6); line-height: 1; }
 @media (prefers-reduced-motion: reduce) { .shout.in { animation-timing-function: linear; } .roll { transition: none; } }
