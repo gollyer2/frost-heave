@@ -116,7 +116,7 @@ There are no strength upgrades. Reach, throws and weight are the same for everyb
 ## What changed while building
 
 - **The first person who played it could not aim.** The finished game had passed every test, and still it felt as if nobody was steering. A throw left on the next pass of the ball, up to three quarters of a second after letting go, and running for a moment bent it, so the drawn path jumped about and the same hand never gave the same throw twice. Catching wanted a press within 0.2 s and locked your hands if you missed, and nothing showed where to stand. All of that is gone:
-  - Letting go is the throw. What you saw in that moment is what flies, whatever you do next.
+  - Letting go is the throw. What you saw in that moment is what flies, whatever you do next. The last test with a real mouse still found a hole in that: the marker was read when the next picture was made, so a hand that flew on right after letting go took the ball along. Now every press keeps where the marker was and how you leaned. A lean also outlasts its key by a tenth of a second, because fingers never let go in the same moment.
   - Straight is the rule. Only leaning on purpose, with Q or E, bends a ball.
   - The mouse moves one thing in one direction. Depth, once aimed as well, now belongs to the kind of throw.
   - An open mitt stays open. Timing no longer decides whether you catch, only how well.
