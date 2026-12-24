@@ -58,8 +58,10 @@ for (const name of want) {
     window.until = async (is) => { for (let i = 0; i < 7200; i++) { await run(1 / 60); if (fh.app.where === 'after' && fh.play.match.t > 9 && !fh.app.shout.classList.contains('in')) return 'OVER'; if (is(fh.play.match)) return `after ${(i / 60).toFixed(1)} s, ${fh.play.match.score.join(' : ')}, ball ${Math.max(0, ...fh.play.match.balls.map((b) => b.value))}`; } return 'NEVER'; }; });
   await page.evaluate((c) => { window.clean = eval(c); }, CLEAN); if (s.duel) await page.evaluate(DUEL, { ...s.duel, seed: +(process.env.SEED ?? s.duel.seed) }); const said = await page.evaluate(s.play, s.arg); if (said) console.log(name, said);
   if (s.film) {
-    const { every, n, wide, hold } = s.film, path = `page/${name === 'gif' ? 'cover' : name}.gif`, ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(1 / every), '-i', '-', '-vf', `scale=${wide}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${process.env.COLOURS ?? 128}:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, '-final_delay', String(Math.round(hold * 100)), path], { stdio: ['pipe', 'inherit', 'inherit'] });
-    for (let i = 0; i < n; i++) { await page.evaluate((e) => run(e), every); if (!ff.stdin.write(await page.screenshot({ type: 'png' }))) await new Promise((f) => ff.stdin.once('drain', f)); }
+    const { every, n, wide, hold } = s.film, path = `page/${name === 'gif' ? 'cover' : name}.gif`, ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(1 / every), '-i', '-', '-vf', `scale=${wide}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${process.env.COLOURS ?? 128}:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, path], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const shots = []; for (let i = 0; i < n; i++) { await page.evaluate((e) => run(e), every); shots.push(await page.screenshot({ type: 'png' })); }
+    // It begins with the finished picture: a list of games may show only the first one until the mouse is over it.
+    const end = shots.pop(); for (const p of [...Array(Math.round(hold / every)).fill(end), ...shots]) if (!ff.stdin.write(p)) await new Promise((f) => ff.stdin.once('drain', f));
     ff.stdin.end(); await new Promise((f) => ff.on('close', f)); console.log(path, `${(statSync(path).size / 1e6).toFixed(1)} MB`); await page.close(); continue;
   }
   if (process.env.SCAN) {

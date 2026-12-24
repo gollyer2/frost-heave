@@ -10,7 +10,7 @@ Everything to paste, in the order of the form.
 **Frame:** 1280 x 720, fullscreen button on, "Click to launch in fullscreen" off, mobile friendly off.
 **Genre:** Sports. **Tags:** 3d, arcade, physics, singleplayer, snow, winter, one-button, skill-based.
 **Inputs:** keyboard, mouse. **Average session:** about half an hour. **Languages:** English.
-**Pictures:** cover `page/cover.gif` (it moves: the letters hit the bank, then you do; `page/cover.png` is the same as a still picture), screenshots `page/1.jpg` to `page/5.jpg`.
+**Pictures:** cover `page/cover.gif` (it moves: the letters hit the bank, then you do; it begins with the finished picture, because some lists only play it under the mouse; `page/cover.png` is the same as a still picture), screenshots `page/1.jpg` to `page/5.jpg`.
 **Before pasting:** the last sentence of the description, about Hypolayer Pylon, is only true once the history is online. Leave it out otherwise.
 **Generative AI:** yes, for all four: code, graphics, sound, text. The game was made together with Claude, which wrote the programs that build the models, the pictures and the sounds. No image, video, voice or music generator was used.
 
