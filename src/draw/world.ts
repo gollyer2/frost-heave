@@ -45,7 +45,7 @@ export class World {
   }
 
   stadium: Stadium | null = null;
-  build(court: Parts, people: Parts) { this.stadium = new Stadium(this, court, people, plate); }
+  build(court: Parts, people: Parts) { this.stadium = new Stadium(this, court, people, plate); this.stage.light.hang(this.stadium.lamps); }
 
   /** What shiny things mirror: the sky and the snow around. */
   private mirror() {

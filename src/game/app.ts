@@ -3,7 +3,6 @@ import { Rival } from '../ai/rival.ts';
 import { STYLES, type Style } from '../ai/styles.ts';
 import type { Cast } from '../draw/athlete.ts';
 import { DYES, dyeOf } from '../draw/dyes.ts';
-import { ballPicture } from '../draw/snowball.ts';
 import type { QualityName, Stage } from '../draw/stage.ts';
 import { Title } from '../draw/title.ts';
 import type { World } from '../draw/world.ts';
@@ -240,6 +239,7 @@ export class App {
   async warm() {
     const { world, stage, camera } = this.k, next = () => new Promise((f) => requestAnimationFrame(f)); this.prepare(TOUR[0]); const p = this.play!, m = p.match, B = (by: 0 | 1, state: 'fly' | 'held', kind: Ball['kind']) => { const b = newBall(by, 4); b.state = state; b.kind = kind; b.bands = [0, 1, 0, 1]; b.x = by ? 1 : -1; b.y = 1; b.z = by ? -2 : 2; b.vz = by ? 9 : -9; return b; };
     m.balls.push(B(0, 'fly', 'curve'), B(1, 'fly', 'drive')); m.phase = 'rally'; world.marks.splash(0, 0, 1, 1, 1, dyeOf('bruno')); world.marks.boot(1, 1, 0); world.marks.groove(0, 0, 1, 1, 0.2, 0.05); world.later(() => { world.banks[0].dent(world.r, 0, 1, 0.3); world.banks[1].shape(world.r, p.players[1].figure.group); world.banks[0].write(world.r, 'I', 0, 1, 0.5, 0.1); });
+    world.stadium?.update(0, 0.5, 0); stage.prepare('day'); await stage.ready(); for (const s of TOUR) if (s.mood !== 'day') stage.prepare(s.mood);
     for (let i = 0; i < 4; i++) { world.powder.lump(0, 1, 0, 0, 1, 0, 8, 1, 0.1, dyeOf('bruno')); world.powder.puff(0, 1, 0, 0, 1, 0, 1, 1); camera.show(i % 2 ? [-9, 7, 14, 0, 0, -6, 60] : [0, 4, -13, 0, 1, 8, 60]); p.match.step(noInput(0), noInput(1)); p.advance(9, performance.now()); p.draw(1 / 60); world.stadium?.update(1 / 60, 0.5, 0); stage.render(0); await next(); }
     this.leave(); world.clear();
   }

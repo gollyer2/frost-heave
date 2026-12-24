@@ -99,7 +99,7 @@ export class Crowd {
 /** The stadium: ice walls, timber stands, lanterns, the board above the far bank. */
 export class Stadium {
   group = new THREE.Group(); crowd: Crowd; board: Board; pennants: { m: THREE.MeshStandardMaterial; side: number }[] = [];
-  private wave = { uT: { value: 0 } };
+  private wave = { uT: { value: 0 } }; lamps: THREE.Vector3[] = [];
 
   constructor(world: World, court: Parts, people: Parts, paint: ConstructorParameters<typeof Board>[1]) {
     const add = (o: THREE.Object3D) => { this.group.add(o); return o; }, H = Math.PI / 2, W = COURT.wide;
@@ -113,8 +113,9 @@ export class Stadium {
     }
     add(many(court.get('IceWall')!, walls)); add(many(court.get('IceEnd')!, ends)); add(many(court.get('Stand')!, stands));
     // Masts behind the ice, their arms over the first row; between them hang small lanterns.
-    const masts: THREE.Matrix4[] = [], ropes: THREE.Matrix4[] = [], hang = court.get('Mast')!.userData.pennant as number[];
+    const masts: THREE.Matrix4[] = [], ropes: THREE.Matrix4[] = [], { pennant: hang, lantern } = court.get('Mast')!.userData as { pennant: number[]; lantern: number[] };
     for (const s of [-1, 1]) { for (const z of [-11, -1, 9]) masts.push(at(s * (off - 0.62), 0, z, s > 0 ? -H : H)); for (const z of [-6, 4]) ropes.push(at(s * (off - 0.62), 0, z, H)); }
+    this.lamps = masts.map((m) => new THREE.Vector3(...lantern).applyMatrix4(m));
     const mast = add(many(court.get('Mast')!, masts)); mast.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; }); add(many(court.get('Rope')!, ropes));
     for (const s of [1, 2]) { const w = masts.filter((_, i) => (i < 3) === (s === 1)).map((m) => new THREE.Matrix4().multiplyMatrices(m, at(hang[0], hang[1], hang[2], H))); add(many(court.get('Pennant')!, w, (m) => { const q = (m as THREE.MeshStandardMaterial).clone(); q.side = THREE.DoubleSide; this.flutter(q); this.pennants.push({ m: q, side: s }); return q; })); }
     this.crowd = new Crowd(people, seats); add(this.crowd.group);

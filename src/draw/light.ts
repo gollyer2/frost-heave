@@ -7,15 +7,17 @@ export interface Mood {
   up: THREE.ColorRepresentation; low: THREE.ColorRepresentation; fill: number;
   zenith: THREE.ColorRepresentation; middle: THREE.ColorRepresentation; edge: THREE.ColorRepresentation; glow: THREE.ColorRepresentation;
   haze: THREE.ColorRepresentation; hazeFar: number; exposure: number; stars: number;
+  /** How bright the lanterns shine, in candela. 0: they only glow. */
+  lamps: number;
 }
 
 export const MOODS = {
   /** The stadium: clear, cold, late in the afternoon. */
-  day: { sun: [-0.78, 0.46, -0.46], sunCol: '#ffe2a0', sunPow: 7.8, up: '#9cc0ff', low: '#fff6ea', fill: 2.1, zenith: '#2a5fb8', middle: '#7fb0e8', edge: '#dfe9f5', glow: '#ffcf96', haze: '#c4d7ee', hazeFar: 420, exposure: 0.92, stars: 0 },
+  day: { sun: [-0.78, 0.46, -0.46], sunCol: '#ffe2a0', sunPow: 7.8, up: '#9cc0ff', low: '#fff6ea', fill: 2.1, zenith: '#2a5fb8', middle: '#7fb0e8', edge: '#dfe9f5', glow: '#ffcf96', haze: '#c4d7ee', hazeFar: 420, exposure: 0.92, stars: 0, lamps: 0 },
   /** Behind the house, before anyone is up. */
-  dawn: { sun: [-0.72, 0.24, -0.65], sunCol: '#ffb48a', sunPow: 3.6, up: '#9aa8e6', low: '#d9c6da', fill: 1.2, zenith: '#4a63a8', middle: '#b4a7cf', edge: '#ffd7bd', glow: '#ffb488', haze: '#dcc6d6', hazeFar: 260, exposure: 0.9, stars: 0 },
+  dawn: { sun: [-0.72, 0.24, -0.65], sunCol: '#ffb48a', sunPow: 3.6, up: '#9aa8e6', low: '#d9c6da', fill: 1.2, zenith: '#4a63a8', middle: '#b4a7cf', edge: '#ffd7bd', glow: '#ffb488', haze: '#dcc6d6', hazeFar: 260, exposure: 0.9, stars: 0, lamps: 0 },
   /** The final: lanterns and northern lights. */
-  night: { sun: [-0.55, 0.62, -0.56], sunCol: '#a9c4ff', sunPow: 1.5, up: '#33508f', low: '#5a6a9c', fill: 1.15, zenith: '#050b22', middle: '#12224c', edge: '#2d4a78', glow: '#5fd6b0', haze: '#1c2d55', hazeFar: 300, exposure: 1.15, stars: 1 },
+  night: { sun: [-0.55, 0.62, -0.56], sunCol: '#b4ccff', sunPow: 2.1, up: '#4163b4', low: '#5a6a9c', fill: 1.35, zenith: '#050b22', middle: '#12224c', edge: '#2d4a78', glow: '#5fd6b0', haze: '#1c2d55', hazeFar: 300, exposure: 1.15, stars: 1, lamps: 34 },
 } satisfies Record<string, Mood>;
 export type MoodName = keyof typeof MOODS;
 
@@ -51,7 +53,10 @@ export class Light {
   dir = new THREE.Vector3();
   exposure = 1;
   u = { uSun: { value: this.dir }, uZenith: { value: new THREE.Color() }, uMiddle: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uStars: { value: 0 }, uTime: { value: 0 } };
-  private scene: THREE.Scene;
+  private scene: THREE.Scene; private bulbs: THREE.PointLight[] = []; lamps = 0;
+
+  /** Where lanterns hang that light up what is around them. */
+  hang(at: THREE.Vector3[]) { for (const l of this.bulbs) l.removeFromParent(); this.bulbs = at.map((p) => { const l = new THREE.PointLight('#ffb26a', 1, 11.5, 2); l.position.copy(p); return l; }); }
 
   constructor(scene: THREE.Scene, shadow: number) {
     this.scene = scene;
@@ -61,6 +66,9 @@ export class Light {
     const c = s.shadow.camera; c.left = -13; c.right = 13; c.top = 11; c.bottom = -11; c.near = 10; c.far = 90;
     scene.add(this.sky, s, s.target, this.fill);
   }
+
+  /** Lanterns on, with this many candela, or off. */
+  lit(power: number) { this.lamps = power; for (const l of this.bulbs) { l.intensity = power; if (power) this.scene.add(l); else l.removeFromParent(); } }
 
   shadows(size: number) { const s = this.sun.shadow; s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }
 
@@ -72,6 +80,7 @@ export class Light {
     this.u.uZenith.value.set(m.zenith); this.u.uMiddle.value.set(m.middle); this.u.uEdge.value.set(m.edge); this.u.uGlow.value.set(m.glow); this.u.uStars.value = m.stars;
     AIR.uAirUp.value.set(m.zenith); AIR.uAirMid.value.set(m.edge); AIR.uAirSun.value.set(m.sunCol).multiplyScalar(m.sunPow);
     AIR.uAirLow.value.set(m.sunCol).multiplyScalar((m.sunPow * Math.max(0.1, this.dir.y)) / Math.PI).add(new THREE.Color(m.up).multiplyScalar(m.fill / Math.PI));
+    this.lit(m.lamps);
     this.scene.fog = new THREE.Fog(m.haze, 45, m.hazeFar); this.exposure = m.exposure;
   }
 }
