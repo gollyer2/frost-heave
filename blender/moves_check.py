@@ -3,7 +3,7 @@
     python moves_check.py                 the clips in public/models/moves.glb, all of them
     python moves_check.py swing_l reach   these clips, solved now
     python moves_check.py -v ...          also where and when the worst of each is
-    python moves_check.py real [names]    measures the mesh of the finished figure (or: bruno), without a verdict
+    python moves_check.py real [names]    measures the mesh of the finished figure (or: bruno, oda), without a verdict
 """
 import os, sys, math
 sys.dont_write_bytecode = True
@@ -16,11 +16,13 @@ from pose import V, unit
 
 LENGTH = dict(ready=2.40, stand=4.00, run_f=0.50, run_b=0.50, run_l=0.46, run_r=0.46, slide_l=0.55, slide_r=0.55, slide_f=0.55, slide_b=0.55, jump=0.40, fall=0.60, land=0.28, pack_in=0.30, pack=0.60,
               reach=0.20, reach_low=0.20, reach_air=0.20, reach_slip_l=0.20, reach_slip_r=0.20, swing_l=1.0, swing_r=1.0, swing_low_l=1.0, swing_low_r=1.0, swing_air_l=1.0, swing_air_r=1.0,
-              throw_drive_l=0.50, throw_drive_r=0.50, throw_skim_l=0.50, throw_skim_r=0.50, throw_lob=0.45, throw_smash=0.45, pushed=0.50, miss=0.42, hit=0.40, buried=1.0, climb=1.10, win_a=1.80, lose=1.80)
-LOOPS = {"ready", "stand", "run_f", "run_b", "run_l", "run_r", "fall", "pack", "swing_l", "swing_r", "swing_low_l", "swing_low_r", "swing_air_l", "swing_air_r", "pushed", "buried"}
+              throw_drive_l=0.50, throw_drive_r=0.50, throw_skim_l=0.50, throw_skim_r=0.50, throw_lob=0.45, throw_smash=0.45, pushed=0.50, miss=0.42, hit=0.40, buried=1.0, climb=1.10, win_a=1.80, lose=1.80,
+              win_b=1.40, laugh=1.60, wave=1.80, beckon=1.40, give=2.40)
+LOOPS = {"ready", "stand", "run_f", "run_b", "run_l", "run_r", "fall", "pack", "swing_l", "swing_r", "swing_low_l", "swing_low_r", "swing_air_l", "swing_air_r", "pushed", "buried", "laugh"}
 QUICK = {"reach", "reach_low", "reach_air", "reach_slip_l", "reach_slip_r", "slide_l", "slide_r", "slide_f", "slide_b", "hit", "miss", "throw_drive_l", "throw_drive_r", "throw_skim_l", "throw_skim_r", "throw_lob", "throw_smash", "jump", "land"}
 AIR = {"jump", "fall", "swing_air_l", "swing_air_r", "throw_lob", "throw_smash", "reach_air"}
-STILL = {"ready": (0, 2.4), "stand": (0, 4.0), "pack": (0, 0.6), "lose": (0.35, 1.45)}         # here nothing but the feet carries the weight
+STILL = {"ready": (0, 2.4), "stand": (0, 4.0), "pack": (0, 0.6), "lose": (0.35, 1.45), "win_b": (0.55, 0.93), "laugh": (0, 1.6), "wave": (0, 1.8), "beckon": (0, 1.4), "give": (0, 2.4)}   # here nothing but the feet carries the weight
+GIFT = V(0, -0.45, 0.95)                                   # what `give` holds lies here, in the middle between the palms
 IX = {n: i for i, n in enumerate(P.ORDER)}
 
 
@@ -316,21 +318,31 @@ def check(c, get):
             e = "start" if e == "first" else "end"
             put(e, d, k[0])
             put(e + "_a", a, n)
-    if c.loop:
-        d, a, n = apart((D[0], X[0]), (D[-1], X[-1]))
+    if c.loop or c.move.again is not None:
+        j = 0 if c.loop else round(c.move.again * M.FPS)
+        d, a, n = apart(pose_at(c, c.t[j]), pose_at(c, c.t[-1]))
         put("loop", d + a, n)
-        s, n = 0.0, ""                                     # the speed goes on over the seam: its change there against the largest change anywhere else
+        s, n = 0.0, ""                                     # the speed goes on over the seam: its change next to it against the largest change anywhere else
+
+        def seam(q):
+            q = q[j:-1]                                    # round and round: the last frame is the first again
+            a = np.linalg.norm(np.roll(q, -1, 0) - 2 * q + np.roll(q, 1, 0), axis=1)
+            return max(a[0], a[-1]), a[1:-1].max()
         for b, q in c.q.items():
-            a = np.linalg.norm(np.diff(q, 2, axis=0), axis=1)
-            k = np.degrees(2 * np.linalg.norm((q[1] - q[0]) - (q[-1] - q[-2])))
-            k = k / np.degrees(2 * a.max()) if k > 1.5 else 0
+            k, a = seam(q)
+            k = k / a if np.degrees(2 * k) > 1.5 else 0
             if k > s:
                 s, n = k, b
-        a = np.linalg.norm(np.diff(c.s, 2, axis=0), axis=1).max()
-        k = np.linalg.norm((c.s[1] - c.s[0]) - (c.s[-1] - c.s[-2]))
+        k, a = seam(c.s)
         if k > 0.004 and k / max(a, 1e-6) > s:
             s, n = k / max(a, 1e-6), "Hips shift"
         put("seam", s, n)
+    if c.name == "give":
+        p = [points(D, X, "Hand" + s, (P.K.WL + P.FH @ P.PALM) * V(k, 1, 1))[:, 0] for s, k in (("L", 1), ("R", -1))]
+        d = np.linalg.norm((p[0] + p[1]) / 2 - GIFT, axis=1)[t >= c.move.again - 1e-9] * 100
+        up = np.stack([D[:, IX["Hand" + s]] @ (-P.K.HL_D * V(k, 1, 1)) for s, k in (("L", 1), ("R", -1))], 1)[t >= c.move.again - 1e-9, :, 2]
+        put("gift", d.max())
+        put("palms_up", np.degrees(np.arccos(up.min())))
     # how much of the way is done after 0.07 s
     if c.name in QUICK or c.name in ("pack_in", "climb"):
         i = int(np.searchsorted(t, 0.07))
@@ -398,6 +410,8 @@ def faults(c, o):
         big(k, 3.0)
         big(k + "_a", 6.0, "deg")
     big("loop", 0.01, "")
+    big("gift", 0.3)
+    big("palms_up", 35.0, "deg")
     big("seam", 1.35, "x the largest change inside")
     if "quick" in o and o["quick"][0] < (10 if c.name in QUICK else 6):
         f.append(f"quick {o['quick'][0]:.1f} cm after 0.07 s: too slow")
@@ -406,7 +420,7 @@ def faults(c, o):
     return f
 
 
-SHOW = ("slip", "pivot", "palm", "ball", "deep", "legs", "under", "start", "start_a", "end", "end_a", "flip", "turn", "quick", "tip")
+SHOW = ("slip", "pivot", "palm", "ball", "deep", "legs", "under", "start", "start_a", "end", "end_a", "flip", "turn", "quick", "tip", "loop", "seam", "gift")
 
 
 def line(c, o):
@@ -477,9 +491,10 @@ def clip_ball(c):
 
 def main():
     a = sys.argv[1:]
-    if a and a[0] in ("real", "bruno"):
+    who = dict(real="You", bruno="Bruno", oda="Oda")
+    if a and a[0] in who:
         M.clip("ready")
-        real([M.clip(x) for x in a[1:] or [x for x in M.CLIPS if not x.endswith("_r")]], "Bruno" if a[0] == "bruno" else "You")
+        real([M.clip(x) for x in a[1:] or [x for x in M.CLIPS if not x.endswith("_r")]], who[a[0]])
         return 0
     talk = "-v" in a
     names = [x for x in a if x != "-v"]

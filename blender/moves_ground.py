@@ -92,7 +92,7 @@ _fw = [(0.31, 0.500, 0.085, 0.170), (0.43, 0.420, 0.104, 0.330), (0.58, 0.010, 0
 _f_roll = [(0.0, 3), (0.06, 4), (0.12, 18), (0.200, 54), (0.31, 84), (0.43, 88), (0.58, 50), (0.74, 6), (0.89, -4)]
 _fl, _fr = (Gait(s, F_T, (0, 7.0), d=0.200, at=(sg * 0.080, -0.380), way=lanes(_fw, sg), roll=_f_roll, yaw=[(0, y), (0.5, y + 3)]) for s, sg, y in (("L", 1, 0), ("R", -1, 1)))
 _f_arm = Keys([                                             # in the space of the chest: elbows at a right angle and close to the ribs, driven from the shoulder
-    (0.42 * F_T, dict(**vec("lw", 0.150, -0.325, 1.345), lfl=12)), (0.66 * F_T, dict(**vec("lw", 0.318, -0.110, 1.135), lfl=-8)), (0.92 * F_T, dict(**vec("lw", 0.312, 0.165, 1.090), lfl=8)), (0.16 * F_T, dict(**vec("lw", 0.325, -0.090, 1.135), lfl=22)),
+    (0.42 * F_T, dict(**vec("lw", 0.150, -0.325, 1.345), lfl=12)), (0.66 * F_T, dict(**vec("lw", 0.338, -0.110, 1.142), lfl=-8)), (0.92 * F_T, dict(**vec("lw", 0.330, 0.165, 1.095), lfl=8)), (0.16 * F_T, dict(**vec("lw", 0.345, -0.090, 1.142), lfl=22)),
 ], loop=F_T, smooth=True)
 
 
@@ -113,7 +113,7 @@ def run_f(t):
     c.update(pump(_f_arm, t, F_T))
     c.update(hx=0.010 * syc(p + 0.15), hy=0.012 * syc(2 * p), hz=-0.060 + 0.045 * up, hyaw=-15 * s, hrol=-4.5 * cyc(p - 0.10), hpit=12 - 2.5 * up, spit=6 + 1.8 * upl, srol=3.0 * cyc(p - 0.12), syaw=12 * cyc(p - 0.88),
              cpit=4 + 2.5 * upl, crol=2.6 * cyc(p - 0.16), cyaw=15 * cyc(p - 0.91), hdyaw=-3 * cyc(p - 0.95), hdpit=6 - 2.5 * upl, hdrol=2 * cyc(p - 0.2), lsu=-4 * upl, rsu=-4 * upl,
-             lcu=52, rcu=52, lth=22, rth=22, **vec("lp", 0.30, 0.94, -0.15), **vec("rp", -0.30, 0.94, -0.15))
+             lcu=52, rcu=52, lth=22, rth=22, **vec("lp", 0.42, 0.89, -0.17), **vec("rp", -0.42, 0.89, -0.17))
     return c
 
 
@@ -147,6 +147,8 @@ def run_b(t):
     guard(c, t, B_T, 0.085, (0, -0.02))
     c.update(hx=0.022 * syc(p + 0.12), hy=0.010 + 0.008 * syc(2 * p), hz=-0.105 + 0.026 * up, hyaw=9 * s, hrol=-3.5 * cyc(p - 0.12), hpit=10 - 1.5 * up, spit=6 + 1.5 * upl, srol=2.4 * cyc(p - 0.14), syaw=-7 * cyc(p - 0.10), cpit=5 + 2.0 * upl,
              crol=2.0 * cyc(p - 0.18), cyaw=-8 * cyc(p - 0.13), hdyaw=0, hdpit=2 - 1.5 * upl, hdrol=1.5 * cyc(p - 0.2), lsu=-3 * upl, rsu=-3 * upl)
+    c["lwx"], c["rwx"] = c["lwx"] + 0.022, c["rwx"] - 0.022        # room for a jacket on a big belly
+    c.update(**vec("lp", 0.78, 0.36, -0.52), **vec("rp", -0.78, 0.36, -0.52))
     return c
 
 
@@ -182,35 +184,41 @@ _home = {k: READY[k] for k in READY if k[0] in "LR"}
 
 
 def slide(low, up, **k):
-    """Drops into the pose `low` within 0.08, holds and sinks in, springs up into the stance."""
-    deep = {q: low[1].get(q, v) for q, v in low[0].items()}
-    return Keys([(0.0, READY), (0.036, dict(Rz=0.045, Lz=0.012)), (0.080, low[0]), (0.240, deep), (0.400, {**deep, **low[2]}), *up, (0.55, READY)], **k)
+    """Drops into the first pose of `low` within 0.08. Then the hips run ahead, the body settles on the trailing side and that mitt skips
+    over the snow behind him, until he springs up into the stance."""
+    deep = {**low[0], **low[1]}
+    skip = lambda t, z, h, **m: (t, dict(rwz=deep["rwz"] + z, rfz=deep["rfz"] + 2.6 * z, hz=deep["hz"] + h, **m))
+    return Keys([(0.0, READY), (0.036, dict(Rz=0.045, Lz=0.012)), (0.080, low[0]), (0.180, deep), skip(0.218, 0.034, 0.005), skip(0.258, 0.0, 0.0), skip(0.296, 0.026, 0.004),
+                 skip(0.332, 0.0, 0.001, **{q: deep[q] for q in ("srol", "crol", "hx", "hrol", "rwx", "rwy")}), (0.400, {**deep, **low[2]}), *up, (0.55, READY)], **k)
 
 
-_sl = merge(dict(hx=-0.010, hy=0.030, hz=-0.530, hyaw=34, hpit=4, hrol=-17, syaw=-12, spit=5, srol=6, cyaw=-20, cpit=4, crol=6, hdyaw=2, hdpit=2, hdrol=-5),
+_sl = merge(dict(hx=-0.010, hy=0.030, hz=-0.511, hyaw=34, hpit=4, hrol=-17, syaw=-12, spit=5, srol=6, cyaw=-20, cpit=4, crol=6, hdyaw=2, hdpit=2, hdrol=-5),
             foot_at("L", 0.755, -0.135, 58, -24, 0.0, k=0, qw=0.6, qx=0.3, qy=-0.75, qz=0.6), foot_at("R", -0.430, 0.020, -40, 158, 0.008, k=0, t=0, qw=1, qx=-0.35, qy=-0.85, qz=-0.25),
             dict(**vec("lw", 0.360, -0.400, 0.800), **vec("lf", 0.35, -0.60, 0.72), **vec("ln", -0.45, -0.85, -0.10), **vec("rw", -0.560, 0.080, 0.215), **vec("rf", -0.75, 0.10, -0.60), **vec("rn", 0.30, -0.35, -0.88), **vec("lp", 0.60, 0.40, -0.68), **vec("rp", -0.55, 0.80, 0.10), lsu=2, rsu=-4, rcu=4))
-_slide_l = slide((_sl, dict(hz=-0.538, hx=-0.025, hrol=-19, Lx=_sl["Lx"] + 0.015, rwz=0.200, lwz=0.780), dict(hz=-0.525, hrol=-12, crol=4, rwx=-0.500, rwz=0.330)), [
-    (0.470, dict(hx=0.050, hy=0.040, hz=-0.300, hyaw=14, hrol=-3, hpit=8, syaw=-4, cyaw=-6, srol=2, crol=1, **vec("rw", -0.330, -0.260, 0.780), **vec("rf", -0.25, -0.55, 0.70), **vec("rn", 0.50, -0.80, -0.20),
+_slide_l = slide((_sl, dict(hx=0.025, hz=-0.538, hrol=-19, srol=-7, crol=-8, Lx=_sl["Lx"] + 0.015, lwz=0.780, **vec("rw", -0.530, -0.060, 0.100), **vec("rf", -0.74, 0.02, -0.67), **vec("rn", 0.18, -0.70, -0.62), rcu=8, rsu=-14, rsf=-4),
+                  dict(hx=0.020, hz=-0.525, hrol=-12, srol=-1, crol=-2, **vec("rw", -0.500, 0.0, 0.330), rsu=-6)), [
+    (0.470, dict(hx=0.050, hy=0.040, hz=-0.300, hyaw=14, hrol=-3, hpit=8, syaw=-4, cyaw=-6, srol=2, crol=1, **vec("rw", -0.330, -0.260, 0.780), **vec("rf", -0.25, -0.55, 0.70), **vec("rn", 0.50, -0.80, -0.20), rsu=0, rsf=0,
                  Lx=0.330, Ly=-0.030, Lw=20, Lp=-4, Lz=0.012, Lqw=0, **foot_at("R", -0.300, 0.120, -8, 66, 0.012, t=0.8, qw=0.4))),
     (0.515, dict(hx=0.012, hz=-0.120, hyaw=3, hrol=0, hpit=6, syaw=0, cyaw=0, srol=0, crol=0, Lx=0.215, Ly=0.012, Lw=7, Lp=0, Lz=0, Rx=-0.215, Ry=0.012, Rw=7, Rp=14, Rz=0, Rt=1, Rqw=0)),
 ])
 MOVES["slide_l"] = dict(T=0.55, loop=False, f=_slide_l, speed=(8.9, 0), first=("ready", 0), last=("ready", 0))
 
-_sf = merge(dict(hx=-0.010, hy=0.060, hz=-0.530, hyaw=-10, hpit=-6, hrol=-2, syaw=5, spit=6, srol=0, cyaw=8, cpit=6, crol=2, hdyaw=0, hdpit=2, hdrol=0),
+_sf = merge(dict(hx=-0.010, hy=0.060, hz=-0.512, hyaw=-10, hpit=-6, hrol=-2, syaw=5, spit=6, srol=0, cyaw=8, cpit=6, crol=2, hdyaw=0, hdpit=2, hdrol=0),
             foot_at("L", 0.150, -0.600, 6, -20, 0.0, k=6), foot_at("R", -0.165, 0.190, -4, 160, 0.026, k=0, t=0, qw=1, qx=-0.15, qy=-0.90, qz=-0.35),
             dict(**vec("lw", 0.385, -0.400, 0.760), **vec("lf", 0.25, -0.70, 0.62), **vec("ln", -0.50, -0.78, -0.25), **vec("rw", -0.520, 0.200, 0.560), **vec("rf", -0.70, 0.35, -0.60), **vec("rn", 0.20, -0.75, -0.60), **vec("rp", -0.45, 0.75, 0.10), lsu=2, rsu=2, rcu=6))
-_slide_f = slide((_sf, dict(hz=-0.540, hpit=-9, lwz=0.740, rwz=0.520, Ly=_sf["Ly"] - 0.015), dict(hz=-0.525, hpit=2, spit=9, rwy=0.120)), [
-    (0.470, dict(hx=0.0, hy=0.030, hz=-0.300, hyaw=-3, hpit=9, syaw=1, cyaw=2, **vec("rw", -0.350, -0.250, 0.820), **vec("rf", -0.25, -0.55, 0.70), **vec("rn", 0.50, -0.80, -0.20), Lx=0.200, Ly=-0.190, Lw=7, Lp=-4, Lz=0.012, **foot_at("R", -0.200, 0.150, 4, 62, 0.012, t=0.8, qw=0.4))),
+_slide_f = slide((_sf, dict(hx=0.030, hz=-0.539, hpit=-9, hrol=-6, srol=-12, crol=-12, lwz=0.740, Ly=_sf["Ly"] - 0.015, **vec("rw", -0.370, 0.250, 0.100), **vec("rf", -0.26, 0.62, -0.74), **vec("rn", 0.42, -0.74, -0.58), rcu=8, rsu=-14, rsf=-6),
+                  dict(hx=0.012, hz=-0.525, hpit=2, spit=9, hrol=-3, srol=-3, crol=-2, **vec("rw", -0.480, 0.080, 0.450), **vec("rf", -0.82, -0.02, -0.40), **vec("rn", 0.32, -0.78, -0.50), rsu=-6)), [
+    (0.470, dict(hx=0.0, hy=0.030, hz=-0.300, hyaw=-3, hpit=9, syaw=1, cyaw=2, **vec("rw", -0.350, -0.250, 0.820), **vec("rf", -0.25, -0.55, 0.70), **vec("rn", 0.50, -0.80, -0.20), rsu=0, rsf=0, hrol=0, srol=0, crol=0, Lx=0.200, Ly=-0.190, Lw=7, Lp=-4, Lz=0.012, **foot_at("R", -0.200, 0.150, 4, 62, 0.012, t=0.8, qw=0.4))),
     (0.515, dict(hz=-0.120, hyaw=0, hpit=6, syaw=0, cyaw=0, Lx=0.215, Ly=0.012, Lw=7, Lp=0, Lz=0, Rx=-0.215, Ry=0.012, Rw=7, Rp=14, Rz=0, Rt=1, Rqw=0)),
 ])
 MOVES["slide_f"] = dict(T=0.55, loop=False, f=_slide_f, speed=(0, -8.9), first=("ready", 0), last=("ready", 0))
 
-_sb = merge(dict(hx=0.010, hy=0.150, hz=-0.530, hyaw=8, hpit=14, hrol=2, syaw=-3, spit=11, srol=-1, cyaw=-6, cpit=9, crol=-3, hdyaw=0, hdpit=0, hdrol=0),
+_sb = merge(dict(hx=0.010, hy=0.150, hz=-0.514, hyaw=8, hpit=14, hrol=2, syaw=-3, spit=11, srol=-1, cyaw=-6, cpit=9, crol=-3, hdyaw=0, hdpit=0, hdrol=0),
             foot_at("L", 0.170, 0.020, 14, 26, 0.0, k=14), foot_at("R", -0.185, 0.090, 18, 40, 0.0, k=16),
-            dict(**vec("lw", 0.330, -0.400, 0.640), **vec("lf", 0.22, -0.75, 0.55), **vec("ln", -0.45, -0.75, -0.45), **vec("rw", -0.470, -0.300, 0.330), **vec("rf", -0.50, -0.45, -0.72), **vec("rn", 0.25, -0.70, -0.60), **vec("rp", -0.75, 0.55, 0.0), lsu=0, rsu=-2, rcu=4))
-_slide_b = slide((_sb, dict(hz=-0.542, hpit=17, rwz=0.300, lwz=0.620), dict(hz=-0.525, hpit=13, rwz=0.420)), [
-    (0.470, dict(hx=0.0, hy=0.080, hz=-0.300, hyaw=2, hpit=12, spit=7, cpit=6, cyaw=-1, **vec("rw", -0.330, -0.360, 0.780), **vec("rf", -0.15, -0.60, 0.70), **vec("rn", 0.50, -0.80, -0.20), Lx=0.205, Ly=0.012, Lw=9, Lp=10, Lz=0.004, Rx=-0.205, Ry=0.020, Rw=10, Rp=16, Rz=0.004)),
+            dict(**vec("lw", 0.330, -0.400, 0.640), **vec("lf", 0.22, -0.75, 0.55), **vec("ln", -0.45, -0.75, -0.45), **vec("rw", -0.520, -0.290, 0.350), **vec("rf", -0.50, -0.45, -0.72), **vec("rn", 0.25, -0.70, -0.60), **vec("rp", -0.90, 0.30, 0.05), lsu=0, rsu=-2, rcu=4))
+_slide_b = slide((_sb, dict(hx=0.036, hz=-0.541, hpit=17, srol=-13, crol=-14, lwz=0.620, **vec("rw", -0.430, -0.310, 0.100), **vec("rf", -0.34, -0.56, -0.76), **vec("rn", 0.85, -0.10, -0.25), rcu=8, rsu=-15, rsf=0),
+                  dict(hx=0.015, hz=-0.525, hpit=13, srol=-3, crol=-5, **vec("rw", -0.430, -0.310, 0.420), rsu=-6)), [
+    (0.470, dict(hx=0.0, hy=0.080, hz=-0.300, hyaw=2, hpit=12, spit=7, cpit=6, cyaw=-1, **vec("rw", -0.330, -0.360, 0.780), **vec("rf", -0.15, -0.60, 0.70), **vec("rn", 0.50, -0.80, -0.20), rsu=0, rsf=0, srol=0, crol=0, Lx=0.205, Ly=0.012, Lw=9, Lp=10, Lz=0.004, Rx=-0.205, Ry=0.020, Rw=10, Rp=16, Rz=0.004)),
     (0.515, dict(hz=-0.120, hyaw=0, hpit=6, cyaw=0, Lx=0.215, Ly=0.012, Lw=7, Lp=0, Lz=0, Rx=-0.215, Ry=0.012, Rw=7, Rp=4, Rz=0)),
 ])
 MOVES["slide_b"] = dict(T=0.55, loop=False, f=_slide_b, speed=(0, 8.9), first=("ready", 0), last=("ready", 0))
@@ -265,7 +273,7 @@ MOVES["land"] = dict(T=0.28, loop=False, f=_land, first=("fall", 0), last=("read
 
 K_T, K_R, K_C = 0.60, 0.16, (0, -0.42, 0.62)
 _kneel = merge(dict(hx=0.0, hy=0.120, hz=-0.440, hyaw=-14, hpit=8, hrol=-3, syaw=4, spit=10, srol=1, cyaw=8, cpit=10, crol=2),
-               foot_at("L", 0.320, -0.215, 24, 0, 0.0, k=22), foot_at("R", -0.175, 0.400, 2, 82, 0.0, t=1, qw=1, qx=-0.10, qy=-0.80, qz=-0.60))
+               foot_at("L", 0.352, -0.205, 30, 0, 0.0, k=30), foot_at("R", -0.175, 0.400, 2, 82, 0.0, t=1, qw=1, qx=-0.10, qy=-0.80, qz=-0.60))
 
 
 def pack(t):
@@ -277,7 +285,7 @@ def pack(t):
     c = merge(READY, _kneel)
     n = unit(V(math.cos(a), 0.30 + tip, math.sin(a)))
     m = unit(V(-math.cos(a), 0.30 - tip, -math.sin(a)))
-    c.update(bx=K_C[0], by=K_C[1], bz=K_C[2], br=K_R, lho=1, rho=1, **vec("lc", *n), **vec("rc", *m), lfr=2, rfr=2, **vec("lf", -0.30 - 0.15 * syc(p), -0.90, 0.10), **vec("rf", 0.30 - 0.15 * syc(p), -0.90, 0.10), lcu=curl(K_R), rcu=curl(K_R), lth=6, rth=6, **vec("lp", 0.85, 0.35, -0.25 + 0.2 * syc(p)), **vec("rp", -0.85, 0.35, -0.25 - 0.2 * syc(p)),
+    c.update(bx=K_C[0], by=K_C[1], bz=K_C[2], br=K_R, lho=1, rho=1, **vec("lc", *n), **vec("rc", *m), lfr=2, rfr=2, **vec("lf", -0.30 - 0.15 * syc(p), -0.90, 0.10), **vec("rf", 0.30 - 0.15 * syc(p), -0.90, 0.10), lcu=curl(K_R), rcu=curl(K_R), lth=6, rth=6, **vec("lp", 0.88, 0.32, -0.05 + 0.2 * syc(p)), **vec("rp", -0.85, 0.35, -0.25 - 0.2 * syc(p)),
              hz=-0.440 - 0.008 * q, crol=2 + 5 * syc(p - 0.03), cyaw=8 - 4 * syc(p), cpit=10 + 2.5 * q, hdpit=15 + 2 * syc(2 * p - 0.1), hdyaw=2 * syc(p - 0.1), hdrol=4 * syc(p - 0.06), lsu=4 + 6 * syc(p), rsu=4 - 6 * syc(p), lsf=4 + 3 * q, rsf=4 + 3 * q)
     return c
 
@@ -289,8 +297,8 @@ _p0 = freed(pack(0.0))
 _pack_in = Keys([
     (0.00, READY),
     (0.075, dict(hy=0.100, hz=-0.340, hyaw=-10, hpit=18, spit=12, cpit=11, cyaw=6, hdpit=16, **vec("lw", 0.330, -0.420, 0.560), **vec("rw", -0.330, -0.420, 0.520), **vec("lf", 0.05, -0.62, -0.78), **vec("rf", -0.05, -0.62, -0.78), **vec("ln", -0.70, -0.35, -0.35), **vec("rn", 0.70, -0.35, -0.35), lcu=10, rcu=10)),
-    (0.145, dict(hy=0.135, hz=-0.455, hyaw=-14, hpit=26, spit=16, cpit=16, hdpit=22, lsu=-4, rsu=-4, **vec("lw", 0.215, -0.500, 0.200), **vec("rw", -0.215, -0.500, 0.185), **vec("lf", -0.15, -0.72, -0.62), **vec("rf", 0.15, -0.72, -0.62), **vec("ln", -0.85, -0.10, 0.30), **vec("rn", 0.85, -0.10, 0.30), lcu=24, rcu=24)),
-    (0.215, dict(hpit=18, spit=14, cpit=14, hdpit=20, **vec("lw", 0.195, -0.455, 0.455), **vec("rw", -0.195, -0.440, 0.360))),
+    (0.145, dict(hy=0.135, hz=-0.455, hyaw=-14, hpit=26, spit=16, cpit=16, hdpit=22, lsu=-4, rsu=-4, **vec("lw", 0.200, -0.525, 0.205), **vec("rw", -0.215, -0.510, 0.190), **vec("lf", -0.15, -0.72, -0.62), **vec("rf", 0.15, -0.72, -0.62), **vec("ln", -0.85, -0.10, 0.30), **vec("rn", 0.85, -0.10, 0.30), lcu=24, rcu=24)),
+    (0.215, dict(hpit=18, spit=14, cpit=14, hdpit=20, **vec("lw", 0.170, -0.505, 0.470), **vec("rw", -0.205, -0.470, 0.370))),
     (0.30, _p0),
     # the right foot goes back and the knee comes down; the left one steps out in front
     *stride("R", 0.0, 0.140, _spot(READY, "R"), _spot(_kneel, "R"), 0.055, 46, (-0.205, 0.250, 5), off=0, on=_kneel["Rp"]), (0.070, dict(Rqw=0.45)), (0.140, dict(Rqw=1)),

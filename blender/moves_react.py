@@ -46,7 +46,10 @@ MOVES["reach"] = dict(T=0.20, loop=False, f=_reach, first=("ready", 0), feet="LR
 
 LOW_C = catching(merge(G.LOW, foot_at("L", 0.430, -0.440, 34, -12, 0.0, k=14)), dict(hx=0.0, hy=0.100, hz=-0.535, hyaw=-10, hpit=20, hrol=0, syaw=4, spit=15, srol=0, cyaw=6, cpit=13, crol=0, hdyaw=0, hdpit=2, hdrol=0, lsf=8, rsf=8, lsu=0, rsu=0),
                  basket(0, -0.66, 0.44, 0.055, (0.82, 0.55, 0.12), (-0.82, 0.55, 0.16), **vec("lp", 0.90, 0.30, -0.10), **vec("rp", -0.90, 0.30, -0.10)))
-_reach_low = settle(G.LOW, merge(part(LOW_C, BODY + ARMS), dict(hpit=23, lwy=LOW_C["lwy"] - 0.03, rwy=LOW_C["rwy"] - 0.03, lwz=LOW_C["lwz"] - 0.03, rwz=LOW_C["rwz"] - 0.03)), LOW_C, 0.20, 0.070, 0.135, extra=[(0.095, part(LOW_C, [k for k in LEGS if k[0] == "L"]))])
+_low1 = merge(part(LOW_C, BODY + ARMS), dict(hpit=23, lwy=LOW_C["lwy"] - 0.03, rwy=LOW_C["rwy"] - 0.03, lwz=LOW_C["lwz"] - 0.03, rwz=LOW_C["rwz"] - 0.03))
+_rarm = [k for k in ARMS if k[0] == "r"]                    # this mitt comes out of the snow behind him: it goes round outside and arrives a little later
+_reach_low = settle(G.LOW, only(_low1, "r"), LOW_C, 0.20, 0.070, 0.135, extra=[
+    (0.095, part(LOW_C, [k for k in LEGS if k[0] == "L"])), (0.042, dict(**vec("rw", -0.500, -0.130, 0.330), **vec("rf", -0.80, -0.50, -0.20), **vec("rn", 0.45, -0.75, -0.40))), (0.088, part(_low1, _rarm))])
 MOVES["reach_low"] = dict(T=0.20, loop=False, f=_reach_low, first=("slide_f", 0.24), speed=(0, -8.9))
 
 _air_legs = dict(Lx=0.150, Ly=0.020, Lz=0.030, Lp=52, Lw=6, Lt=0.3, Rx=-0.150, Ry=0.110, Rz=0.190, Rp=50, Rw=8, Rt=0.3)
@@ -75,7 +78,7 @@ def pushed(t):
     z = lambda k, s, f=(3, 5, 7, 8): P.tremble(p, k, s, f)
     q = syc(2 * p)
     c = merge(READY, _pfeet)
-    c.update(hx=-0.030 + z(0.006, 1), hy=0.113 + 0.008 * q + z(0.004, 2), hz=-0.255 + 0.008 * syc(2 * p + 0.2) + z(0.004, 3), hyaw=-14 + z(1.0, 4), hpit=24 + z(0.8, 5), hrol=-3 + z(1.0, 12), syaw=4, spit=4 + z(0.8, 6), srol=-3, cyaw=8 + z(1.2, 7), cpit=-8 + 1.5 * q + z(1.2, 8), crol=-3 + z(1.6, 9),
+    c.update(hx=-0.030 + z(0.006, 1), hy=0.122 + 0.008 * q + z(0.004, 2), hz=-0.255 + 0.008 * syc(2 * p + 0.2) + z(0.004, 3), hyaw=-14 + z(1.0, 4), hpit=24 + z(0.8, 5), hrol=-3 + z(1.0, 12), syaw=4, spit=4 + z(0.8, 6), srol=-3, cyaw=8 + z(1.2, 7), cpit=-8 + 1.5 * q + z(1.2, 8), crol=-3 + z(1.6, 9),
              hdyaw=8 + z(1.0, 10), hdpit=6 + z(1.6, 11), hdrol=-17 + z(1.5, 13), lsu=2, rsu=8, lsf=-15, rsf=-2,
              bx=P_C[0], by=P_C[1], bz=P_C[2], br=R, lho=1, rho=1, **vec("lc", 0.96, -0.10, -0.20), **vec("rc", -0.97, -0.16, 0.12), lcu=curl(R), rcu=curl(R), lth=-8, rth=-8, **vec("lp", 0.93, 0.35, -0.35), **vec("rp", -0.95, 0.35, 0.05),
              Lp=-15 + z(2.0, 14), Rp=max(0.0, 3 + z(3.0, 15)), Lk=12 + z(1.5, 16), Rk=10 + z(1.5, 17))
@@ -245,7 +248,7 @@ def _knees(c):
         flat = lambda v, n: unit(v - n * float(v @ n))
         n = flat(V(sg * 0.42, -0.70, 0.60), a)               # from the bone to the mitt
         f = flat(V(-sg * 0.62, -0.30, -0.72), n)             # fingers: inwards, over the knee
-        palm = k + a * 0.085 + n * 0.116
+        palm = k + a * 0.085 + n * 0.124
         o.update({**vec(p + "w", *(palm - f * 0.100 + n * 0.050)), **vec(p + "f", *f), **vec(p + "n", *(-n)), p + "cu": 26, p + "th": -6, **vec(p + "p", sg * 0.95, 0.10, 0.10), p + "su": 8, p + "sf": 0})
     return o
 

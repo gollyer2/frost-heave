@@ -17,10 +17,11 @@ CLIPS = {}
 
 class Move:
     """What a clip is made of. f: time -> controls. ball: None, or time -> (x, y, z, radius) or None.
-    speed: ground speed of the athlete (x, y). spin: turns of Root per clip, + to the left. first / last: the pose it must start / end in: (clip, time)."""
+    speed: ground speed of the athlete (x, y). spin: turns of Root per clip, + to the left. first / last: the pose it must start / end in: (clip, time).
+    again: the part from this time on repeats."""
 
-    def __init__(s, T, loop, f, ball=None, speed=(0, 0), spin=0, first=None, last=None, feet=None):
-        s.T, s.loop, s.f, s.ball, s.speed, s.spin, s.first, s.last, s.feet = T, loop, f, ball, speed, spin, first, last, feet
+    def __init__(s, T, loop, f, ball=None, speed=(0, 0), spin=0, first=None, last=None, feet=None, again=None):
+        s.T, s.loop, s.f, s.ball, s.speed, s.spin, s.first, s.last, s.feet, s.again = T, loop, f, ball, speed, spin, first, last, feet, again
 
 
 def add(name, *a, **k):
@@ -28,8 +29,8 @@ def add(name, *a, **k):
 
 
 def _load():
-    import moves_ground, moves_swing, moves_react
-    for m in (moves_ground, moves_swing, moves_react):
+    import moves_ground, moves_swing, moves_react, moves_joy
+    for m in (moves_ground, moves_swing, moves_react, moves_joy):
         for n, v in m.MOVES.items():
             CLIPS[n] = Move(**v)
             if n.endswith("_l"):
@@ -76,6 +77,8 @@ def bake(name):
     m = CLIPS[name]
     ts = times(m.T)
     us = [0.0 if m.loop and i == len(ts) - 1 else float(t) for i, t in enumerate(ts)]    # the last frame of a loop is its first
+    if m.again is not None:                                # the repeating part goes on for a while, so that its end knows what follows
+        us[-1:] = [m.again + i / FPS for i in range(20)]
     cs = [m.f(u) for u in us]
     lines = {"L": [], "R": []}
     for c in cs:
@@ -87,6 +90,9 @@ def bake(name):
         e = P.swivel(np.array([a[0] for a in lines[s]]), np.array([a[1] for a in lines[s]]), m.loop)
         for c, d in zip(cs, e):
             c.update(P.vec(p + "p", k * d[0], d[1], d[2]))
+    cs = cs[:len(ts)]
+    if m.again is not None:
+        cs[-1] = cs[round(m.again * FPS)]
     Q, S, I = {n: [] for n in P.KEYED}, [], []
     for c in cs:
         info = {}

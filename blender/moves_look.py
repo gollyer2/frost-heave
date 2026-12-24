@@ -5,7 +5,7 @@
     python moves_look.py far swing_l swing_low_l    how they look from 15 m away
     python moves_look.py big 90 8 swing_l           one view, large (from the left, 8 degrees up)
     python moves_look.py back pushed                from behind, as the player sees himself
-    python moves_look.py real ...                   all of this with the finished figure of athlete.glb (or: bruno)
+    python moves_look.py real ...                   all of this with the finished figure of athlete.glb (or: bruno, oda)
 """
 import os, sys, math
 sys.dont_write_bytecode = True
@@ -266,7 +266,8 @@ class Dummy:
 
 
 class Real:
-    """The finished figure out of athlete.glb. who: You or Bruno."""
+    """The finished figure out of athlete.glb. who: You, or somebody with more belly. A head that is not there yet is lent by You."""
+    STOUT = dict(Bruno=1.0, Oda=0.35)
 
     def __init__(s, who="You", path=os.path.join(HERE, "..", "public", "models", "athlete.glb")):
         import io, json, struct
@@ -289,11 +290,13 @@ class Real:
         def picture_of(mat):
             v = j["bufferViews"][j["images"][j["textures"][j["materials"][mat]["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]["bufferView"]]
             return np.asarray(Image.open(io.BytesIO(b[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]])).convert("RGB")) / 255.0
-        tex = {}
+        tex, fat = {}, s.STOUT.get(who, 0)
+        heads = {n["name"] for n in j["nodes"] if "mesh" in n}
+        wear = {"Head_" + who if "Head_" + who in heads else "Head_You", "Extra_" + who}
         joints = [P.ORDER.index(j["nodes"][n]["name"]) for n in j["skins"][0]["joints"]]
         P_, N_, C_, T_, I_, W_, Q_, k = [], [], [], [], [], [], [], 0
         for n in j["nodes"]:
-            if "mesh" not in n or (n["name"].startswith("Head_") and n["name"] != "Head_" + who):
+            if "mesh" not in n or (n["name"].startswith(("Head_", "Extra_")) and n["name"] not in wear):
                 continue
             for p in j["meshes"][n["mesh"]]["primitives"]:
                 a, mat = p["attributes"], p.get("material", 0)
@@ -301,14 +304,17 @@ class Real:
                     tex[mat] = picture_of(mat)
                 t, uv = tex[mat], array(a["TEXCOORD_0"]) % 1.0
                 c = t[np.clip((uv[:, 1] * t.shape[0]).astype(int), 0, t.shape[0] - 1), np.clip((uv[:, 0] * t.shape[1]).astype(int), 0, t.shape[1] - 1)]
-                x = array(a["POSITION"]).astype(float)
+                x, m = array(a["POSITION"]).astype(float), array(a["NORMAL"]).astype(float)
+                names = j["meshes"][n["mesh"]].get("extras", {}).get("targetNames", [])
+                if fat and "stout" in names:
+                    q = p["targets"][names.index("stout")]
+                    x, m = x + fat * array(q["POSITION"]), rows(m + (fat * array(q["NORMAL"]) if "NORMAL" in q else 0))
                 x = np.stack([x[:, 0], -x[:, 2], x[:, 1]], 1)
                 c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
                 if j["materials"][mat]["name"] == "dye":
                     c = c * np.where((n["name"] == "Mitts") & (x[:, :1] < 0), lin(RIGHT), lin(LEFT))
                 elif j["materials"][mat]["name"] == "glass":
                     c = np.tile(lin("20232c"), (len(x), 1))
-                m = array(a["NORMAL"]).astype(float)
                 P_.append(x); N_.append(np.stack([m[:, 0], -m[:, 2], m[:, 1]], 1)); C_.append(c)
                 T_.append(array(p["indices"]).reshape(-1, 3).astype(np.int64) + k)
                 w = array(a["WEIGHTS_0"]).astype(float)
@@ -491,13 +497,15 @@ def far(clips, n=8, out="far.png", dist=15.0, el=8):
 if __name__ == "__main__":
     import moves_make as M
     a = sys.argv[1:]
-    if a and a[0] in ("real", "bruno"):
-        _dummy = Real("Bruno" if a.pop(0) == "bruno" else "You")
-        SHOTS = os.path.join(SHOTS, "real")
+    if a and a[0] in ("real", "bruno", "oda"):
+        who = a.pop(0)
+        _dummy = Real(dict(real="You", bruno="Bruno", oda="Oda")[who])
+        SHOTS = os.path.join(SHOTS, who)
         os.makedirs(SHOTS, exist_ok=True)
     mode = a.pop(0) if a and a[0] in ("far", "big", "back") else ""
     side = (float(a.pop(0)), float(a.pop(0))) if mode == "big" and a and a[0].lstrip("-").isdigit() else (25, 8)
-    names = a or list(M.CLIPS)
+    M.clip("ready")                                        # loads the list of clips
+    names = a or [n for n in M.CLIPS if not n.endswith("_r")]
     cs = [M.clip(n) for n in names]
     if mode == "far":
         print(far(cs))
