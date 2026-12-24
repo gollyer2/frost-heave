@@ -38,6 +38,7 @@ Your grandmother has thrown you into her bank every winter since you could walk.
 | **Space** | jump: a high throw, or a slam on the way down |
 | **Right button** or **F** | special snowball, at any time when its three dots are full |
 | **1 2 3 4** or **wheel** | choose which special comes next |
+| **Enter** | skip the lesson |
 | **Esc** | pause, settings, all keys |
 
 - Your ball flies along the blue lane you see on the snow. For theirs, stand in the circle with the button down; the ring closes when it arrives.

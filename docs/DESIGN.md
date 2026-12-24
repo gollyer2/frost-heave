@@ -95,7 +95,7 @@ Your grandmother Oda taught you this game. The first picture shows the snowbank 
 | 4 **Magnus** | Stands deep, throws high, lets heavy balls do the work | Lobs, smashes, the stripes | Soot black | Crystal |
 | Final: **Oda** | Uses everything, all four specials too, and waits for your favourite throw | | Beet pink | |
 
-**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, slide to a far one, aim and let go, swing, the five throws, a dodge, the perfect catch and a full rally, each with a real ball in the air. If nobody presses at the first catch, the world stands still until you do.
+**Opening.** Eight holes in the bank behind the house, one for every winter, the last one with you still in it. "Every winter since you could walk, she has thrown you into this bank." Oda waves, and the lesson begins: run, catch, slide to a far one, aim and let go, swing, the five throws, a dodge, the perfect catch and a full rally, each with a real ball in the air. If nobody presses at the first catch, the world stands still until you do. "Play" always begins here until a match is won, and Enter leads past it from the first picture on.
 
 **Ending.** The cup is yours, but the game ends where it began. Oda asks for one last ball, as big as you can make it, opens her arms and leaves the first hole anyone has ever seen in her own bank. She climbs out laughing and gives you the old mitts. Until that moment nobody can knock her over behind her house: whatever would hit her, she catches. Afterwards her hole stays there, next to yours.
 

@@ -41,11 +41,12 @@ try {
   ok('the title shows its menu', await frame.evaluate(() => /Play/.test(document.body.innerText)));
   ok('the game has the keyboard', await frame.evaluate(() => document.hasFocus()));
   await still('title'); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(200);
-  await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await shot('2_opening'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await page.mouse.click(...at(0.5, 0.5)); await page.waitForTimeout(2500); await shot('3_lesson');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await shot('2_opening'); await page.keyboard.press('Space'); await page.waitForTimeout(3500); await page.mouse.click(...at(0.5, 0.5)); await page.waitForTimeout(2500); await shot('3_lesson');
   ok('the lesson has begun', await frame.evaluate(() => /Feet first|ring|Behind the house/.test(document.body.innerText)));
   ok('the mouse is taken by the game', await frame.evaluate(() => !!document.pointerLockElement));
   await still('lesson');
   await page.keyboard.press('Escape'); await page.waitForTimeout(900); await shot('4_pause'); ok('Esc brings the pause', await frame.evaluate(() => /Go on|Resume|Pause|Settings/i.test(document.body.innerText))); await still('pause');
+  await frame.getByText('Play on', { exact: true }).click(); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); ok('Enter skips the lesson and stops at the cup', await frame.evaluate(() => /Midwinter Cup/.test(document.body.innerText)));
   ok('something is saved', await frame.evaluate(() => { try { return Object.keys(localStorage).length > 0; } catch { return false; } }));
 } catch (e) { ok('plays through: ' + String(e.message ?? e).slice(0, 400), false); }
 ok('no missing files' + (lost.length ? ': ' + [...new Set(lost)].join(', ') : ''), !lost.length); ok('no errors' + (said.length ? ':\n       ' + [...new Set(said)].join('\n       ') : ''), !said.length);

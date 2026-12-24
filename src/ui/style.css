@@ -73,6 +73,7 @@ nav:not(.row) .roll { margin-left: calc(var(--u) * 1.1); }
 .under.in { opacity: 1; }
 .hint { position: absolute; left: calc(var(--u) * 3.6); bottom: 6vh; display: flex; align-items: center; gap: 0.8em; max-width: calc(var(--u) * 30); font-size: calc(var(--u) * 1.75); text-shadow: 0 0 0.35em #fff, 0 0 0.35em #fff, 0 0 0.9em #fff, 0 0 1.6em #fff; opacity: 0; transition: opacity 0.25s; }
 .hint.in { opacity: 1; }
+.hint.aside { left: auto; right: calc(var(--u) * 3.6); bottom: 2.6vh; }
 .hint.big { left: 63%; bottom: 16vh; font-size: calc(var(--u) * 3.6); font-weight: 700; }
 .hint.big .mouse { width: calc(var(--u) * 4.4); }
 .tally { position: absolute; left: calc(var(--u) * 3.6); top: 5vh; display: flex; flex-direction: column; opacity: 0; transition: opacity 0.3s; text-shadow: 0 0 0.3em #fff, 0 0 0.3em #fff, 0 0 0.8em #fff; }
@@ -123,6 +124,7 @@ kbd { display: inline-grid; place-content: center; min-width: 1.75em; height: 1.
 @keyframes pop { 0% { transform: scale(0.2); } 100% { transform: scale(1); } }
 .note { min-height: 1.3em; opacity: 0; color: #b4530a; font-weight: 700; transition: opacity 0.15s; }
 .note.in { opacity: 1; }
+.task .skip { display: flex; align-items: center; gap: 0.6em; }
 .note.good { color: var(--blue); }
 
 /* The special snowball that comes next, near where you look: filling, ready, in the mitts, thrown. */
