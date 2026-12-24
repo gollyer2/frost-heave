@@ -73,7 +73,7 @@ export class World {
   update(dt: number, cam: THREE.Vector3) {
     if (this.here === 'yard') this.yard?.update(dt);
     this.powder.update(dt); this.marks.flush(this.r);
-    for (const b of this.banks) { b.ready(this.r); b.behind(cam); }
     for (const f of this.todo) f(); this.todo.length = 0;
+    for (const b of this.banks) { b.ready(this.r); b.behind(cam); }
   }
 }

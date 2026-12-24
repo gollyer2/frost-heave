@@ -8,7 +8,7 @@ export function snowy(m: THREE.MeshStandardMaterial, u: Record<string, THREE.IUn
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;').replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*objectNormal);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN; uniform vec3 uSunDir;\n${NOISE}\nfloat relief(vec2 p){ return vn(p*1.7)*.62+vn(p*5.3)*.24+vn(p*17.)*.09+vn(p*61.)*.05; }\n${head}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN; uniform vec3 uSunDir; float sunlit=1.,lamplit=1.;\n${NOISE}\nfloat relief(vec2 p){ return vn(p*1.7)*.62+vn(p*5.3)*.24+vn(p*17.)*.09+vn(p*61.)*.05; }\n${head}`)
       .replace('#include <normal_fragment_maps>', `
         vec3 wn=normalize(vWN); float shade=1.; vec3 tint=vec3(1.); float gloss=0.;
         ${body}
@@ -23,7 +23,7 @@ export function snowy(m: THREE.MeshStandardMaterial, u: Record<string, THREE.IUn
         #include <opaque_fragment>`)
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n');
     // The sun's own colour is needed for the glitter; the light loop leaves it behind under this name.
-    s.fragmentShader = s.fragmentShader.replace('void main() {', 'IncidentLight directLight;\nvoid main() {').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', ''));
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'IncidentLight directLight;\nvoid main() {').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', '').replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=sunlit;').replace('directLight.visible = true;', 'directLight.visible = true; directLight.color*=lamplit;'));
   };
   m.customProgramCacheKey = () => 'snow' + body.length + head.length;
   return m;

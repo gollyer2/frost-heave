@@ -25,11 +25,12 @@ const SKY = /* glsl */ `
 uniform vec3 uSun,uZenith,uMiddle,uEdge,uGlow; uniform float uStars,uTime; varying vec3 vD;
 ${NOISE}
 vec3 curtains(vec3 d){
-  float az=atan(d.x,-d.z), el=asin(clamp(d.y,-1.,1.)); vec3 s=vec3(0.);
-  for(int i=0;i<3;i++){ float k=float(i), u=az*(1.3+k*.4)+k*4.1;
-    float sway=vn(vec2(u+uTime*.02,k*7.+uTime*.012)), fold=vn(vec2(u*3.6-uTime*.035,k*3.+uTime*.03));
-    float hem=.22+k*.13+sway*.22+fold*.06, h=el-hem, on=smoothstep(.3,.75,vn(vec2(u*.9+9.,uTime*.02+k*5.)));
-    float ray=.55+.45*vn(vec2(u*26.+fold*7.,uTime*.24+k)), len=.09+.11*on;
+  // Read along a circle, so that the sky closes behind you without a seam.
+  vec2 ring=normalize(d.xz+1e-5); float el=asin(clamp(d.y,-1.,1.)); vec3 s=vec3(0.);
+  for(int i=0;i<3;i++){ float k=float(i); vec2 u=ring*(1.3+k*.4)+k*4.1;
+    float sway=vn(u+vec2(uTime*.02,uTime*.012)), fold=vn(u*3.6+vec2(-uTime*.035,uTime*.03));
+    float hem=.22+k*.13+sway*.22+fold*.06, h=el-hem, on=smoothstep(.3,.75,vn(u*.9+vec2(9.,uTime*.02)));
+    float ray=.55+.45*vn(u*26.+vec2(fold*7.,uTime*.24)), len=.09+.11*on;
     s+=mix(vec3(.12,.95,.52),vec3(.42,.22,.95),clamp(h/len*.55,0.,1.))*(h<0.?exp(-h*h*3600.):exp(-h/len))*ray*on*(1.-k*.18); }
   return s; }
 void main(){
