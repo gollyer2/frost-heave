@@ -148,7 +148,7 @@ There are no strength upgrades. Reach, throws and weight are the same for everyb
 | Magnus | 54 % | 16 % | 18 % | 65 % | 36 % |
 | Oda, one set | 40 % | 10 % | 12 % | 60 % | 35 % |
 
-Before, the quick one who always throws next to the ice won between 93 and 100 % against everybody. A match lasts 75 to 90 s of play, a set against Oda 55 s. Because rivals who are behind pull themselves together, about two in five matches end within five points; without that it is one in four.
+Before, the quick one who always throws next to the ice won between 93 and 100 % against everybody. In between there is no cliff: with nine, seven, five and none out of ten throws next to the ice, that person wins about 50, 55, 57 and 60 % against Bruno and 16, 24, 33 and 41 % against Oda (`node tools/people.ts` prints it). A match lasts 75 to 90 s of play, a set against Oda 55 s. Because rivals who are behind pull themselves together, about two in five matches end within five points; without that it is one in four.
 
 Nobody has to stop at a rival: easier ones are one click away after a defeat and in the settings, and there is a slower game. A match won against hard rivals always counts for more than an easy one. Whoever has won the cup can also run the game at 115 %.
 

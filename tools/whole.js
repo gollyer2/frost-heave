@@ -25,7 +25,7 @@ function pupil() {
 }
 /** One last ball, as big as it gets. */
 const last = () => ({ input(m) { const i = noInput(0), a = m.a[0]; i.ax = m.a[1].x; i.az = -6.6; if (m.phase === 'serve' && m.server === 0) i.down = a.hands === 'free' ? m.phaseT > 0.4 : a.hands === 'pack' && a.handsT < 4.3; return i; } });
-let losses = window.from === 'final' ? 2 : 0, rally = 0;
+let losses = window.from ? 2 : 0, rally = 0;
 const mind = () => {
   const w = fh.app.where, s = Math.floor(Math.random() * 1e6); if (w === 'lesson') return pupil(); if (w === 'home') return last(); if (w === 'rally') { const r = new Rival(0, { ...STYLES.oda, see: 0.1, hand: 0.01 }, s); return { input: (m) => { for (const e of m.events) if (e.t === 'catch') rally++; return rally > 8 ? noInput(0) : r.input(m); } }; }
   return new Rival(0, losses < 2 ? { ...STYLES.bruno, see: 0.5, hand: 0.25 } : { ...STYLES.oda, see: 0.1, hand: 0.008 }, s);
