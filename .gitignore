@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.test/
+.private/
+shots/
+blender/work/
+*.blend1
+*.log
