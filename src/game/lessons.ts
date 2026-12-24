@@ -2,6 +2,7 @@ import type { Drill } from '../ai/coach.ts';
 import type { RivalName } from '../ai/styles.ts';
 import type { Kind, Power } from '../sim/ball.ts';
 import type { Match, MatchEvent } from '../sim/match.ts';
+import { POWER } from '../sim/tune.ts';
 import type { Pic } from '../ui/pics.ts';
 
 /** One exercise: what you read, what the coach does, and when it counts. */
@@ -32,11 +33,24 @@ export interface Course { title: string; tasks: Task[]; end: string }
 
 const mine = (e: MatchEvent) => e.t === 'catch' && e.side === 0;
 const lostBy = (e: MatchEvent) => (e.t === 'point' && e.side === 1 ? e.why : null);
+/** Closer to the line than this, a hanging Time Snowball is within an arm's length. */
+const FRONT = 2.6;
 /** A catch is a catch; pressing just as the ring closes makes it a perfect one. */
 const caught = (e: MatchEvent) => (e.t === 'catch' && e.side === 0 ? (e.perfect ? 'Perfect!' : 'Caught.') : false);
 const timing = (e: MatchEvent) => (e.t === 'catch' && e.side === 0 ? (e.perfect ? 'Perfect!' : e.off < 0 ? 'Good. You pressed a little early.' : 'Good. You pressed a little late.') : false);
-export const NAMES: Record<Power, string> = { time: 'Time Snowball', echo: 'Echo Snowball', crystal: 'Crystal Snowball' };
-const tryIt = (p: Power, what: string): Task => ({ pics: ['right'], text: `The ${NAMES[p]} is yours now. ${what}`, more: 'Three perfect catches fill it. Then press the right button while the ball is in your mitts.', drill: { gives: { kind: 'drive', value: 2 }, takes: false }, charged: p, times: 2, pace: 0.9, ok: (e) => e.t === 'power' && e.side === 0, no: (e) => (e.t === 'throw' && e.side === 0 ? 'Right button before you let go.' : null) });
+export const NAMES: Record<Power, string> = { avalanche: 'Avalanche Snowball', time: 'Time Snowball', echo: 'Echo Snowball', crystal: 'Crystal Snowball' };
+/** How to get one and when to use it: the same words everywhere. */
+export const HOW = 'Every catch fills a dot, a perfect one two. With three dots the right button works at any time.';
+/** Your own special, again and again, until you have really used it. */
+const tryIt = (p: Power, text: string, ok: Task['ok'], no: Task['no'], more: Partial<Task> = {}): Task => ({
+  pics: ['right'], text, more: HOW, drill: { gives: { kind: 'drive', value: 2 }, takes: false }, charged: p, times: 2, pace: 0.9, ok,
+  no: (e, m) => (e.t === 'throw' && e.side === 0 && !m.balls.some((b) => b.by === 0 && b.power === p) ? 'Right button first, then let go.' : no?.(e, m)), ...more,
+});
+/** It counts when you have pointed somewhere else while your ball waited. */
+function aimed(off: 'go' | 'echo'): [Task['ok'], Task['no']] {
+  let from = 0; const at = (m: Match) => m.balls.find((b) => b.by === 0 && (off === 'echo' ? b.echo : b.power === 'time'))?.ax ?? from, moved = (m: Match) => Math.abs(at(m) - from) > 1.2, gone = (e: MatchEvent) => e.t === off && e.side === 0;
+  return [(e, m) => { if (e.t === 'throw' && e.side === 0) from = at(m); return gone(e) && moved(m) && 'Nobody sees that coming.'; }, (e, m) => (gone(e) && !moved(m) ? 'Move the mouse while it waits.' : null)];
+}
 
 /** Behind the house, with Oda: everything you need for a match. */
 export const FIRST: Course = {
@@ -56,21 +70,25 @@ export const FIRST: Course = {
 
 /** A few throws with the rival before the match, whenever there is something new to answer. */
 export const WARM: Partial<Record<RivalName, Course>> = {
+  bruno: { title: 'Warming up with Bruno', end: 'Ready.', tasks: [
+    tryIt('avalanche', 'Oda gave you the Avalanche Snowball. Press the right button, then throw: it gains three points on its way.', (e, m) => { const b = e.t === 'grow' && m.balls.find((q) => q.power === 'avalanche' && q.by === 0); return !!b && b.grown === POWER.grow && `From ${b.value - b.grown} to ${b.value}.`; }, () => null),
+    { pics: ['back'], text: 'Go right back to your bank for a moment.', drill: { gives: null }, times: 1, spots: [[0.4, 9.15]], ok: () => false },
+    { pics: ['front', 'hold'], text: 'He has one as well. A ball shoves whoever catches it, and this one most of all. From the striped snow you would end in the bank. Step forward, off the stripes.', more: 'A perfect catch does not shove you at all.', drill: { gives: { kind: 'drive', value: 3, power: 'avalanche' } }, times: 1, pace: 0.9, ok: (e) => e.t === 'throw' && e.side === 0 && 'You stood your ground.', no: (e) => (lostBy(e) === 'buried' ? 'Right into the bank. Off the stripes.' : lostBy(e) ? 'Into the circle, with the button down.' : null) },
+  ] },
   sanna: { title: 'Warming up with Sanna', end: 'Ready.', tasks: [
     { pics: ['side', 'hold'], text: 'Her ball bends out and comes back. Go to the circle, not to the ball.', drill: { gives: { kind: 'curve', value: 2, spread: 1 } }, times: 2, ok: caught, no: (e) => (lostBy(e) ? 'It always comes back to the circle.' : null) },
-    { pics: ['hold'], text: 'Her Time Snowball stops in the air, ticks twice, and flies on twice as fast.', more: 'The crumbs around it count down.', drill: { gives: { kind: 'drive', value: 2, power: 'time' } }, times: 2, ok: timing, no: (e) => (lostBy(e) ? 'The wait is always the same. Trust the ring.' : null) },
+    { pics: ['front', 'hold'], text: 'Her Time Snowball stops in the air and ticks twice. Run up to the front circle, and take it while it hangs.', more: 'The crumbs around it count down.', drill: { gives: { kind: 'drive', value: 2, power: 'time' } }, times: 1, pace: 0.85, ok: (e, m) => mine(e) && m.a[0].z < FRONT && 'Plucked out of the air.', no: (e) => (mine(e) ? 'Caught. Now once while it hangs.' : lostBy(e) ? 'Up to the front circle, with the button down.' : null) },
+    { pics: ['side', 'hold'], text: 'Too far to run? Then wait in the middle. It flies on much faster, to where she aims last.', drill: { gives: { kind: 'drive', value: 2, power: 'time', then: 2.2 } }, times: 1, pace: 0.9, ok: caught, no: (e) => (lostBy(e) ? 'The circle moves until it flies on.' : null) },
   ] },
   pim: { title: 'Warming up with Pim', end: 'Ready.', tasks: [
-    tryIt('time', 'It stops in the air and throws them off their rhythm.'),
+    tryIt('time', 'The Time Snowball is yours now. It stops over the line. Move the mouse while it hangs: it flies on to where you aim by then.', ...aimed('go'), { pics: ['right', 'move'] }),
     { pics: ['side', 'shift', 'hold'], text: 'His ball skims the snow. Stand right behind it, or slide: a slide reaches as far as the dashed circle.', more: 'Or jump over it. That costs you half.', drill: { gives: { kind: 'skim', value: 2, beside: 1.7 } }, times: 2, pace: 0.9, ok: caught, no: (e) => (lostBy(e) ? 'Shift and a direction, with the button down.' : null) },
-    { pics: ['hold'], text: 'His Echo Snowball is the same throw twice. Catch the first and hold on: the second melts into it.', drill: { gives: { kind: 'drive', value: 2, power: 'echo' } }, times: 1, pace: 0.9, ok: (e) => e.t === 'merge' && e.side === 0 && (e.value ? 'Two in one.' : 'Caught. With a ball in your mitts it would have been worth one more.'), no: (e) => (e.t === 'point' && e.side === 1 && e.echo ? 'You let go too soon. The second one was still coming.' : null) },
+    { pics: ['hold', 'side'], text: 'His Echo Snowball is the same throw twice, 1.1 seconds apart. Catch the first and throw it back. Then run to the circle of the second.', drill: { gives: { kind: 'drive', value: 2, power: 'echo', then: 2.4 } }, times: 1, pace: 0.9, ok: (e) => e.t === 'merge' && e.side === 0 && 'Both of them.', no: (e) => (e.t === 'point' && e.side === 1 ? (e.echo ? 'The second one was still coming. Look for its circle.' : 'Catch the first one, then the second.') : null) },
   ] },
   magnus: { title: 'Warming up with Magnus', end: 'Ready.', tasks: [
-    tryIt('echo', 'Your throw comes twice.'),
-    { pics: ['back'], text: 'Go right back to your bank for a moment.', drill: { gives: null }, times: 1, spots: [[0.4, 9.15]], ok: () => false },
-    { pics: ['front', 'hold'], text: 'A heavy ball shoves you. Catch it on the striped snow, and you end in the bank. Step forward, off the stripes.', more: 'A perfect catch does not shove you at all.', drill: { gives: { kind: 'drive', value: 7 } }, times: 1, pace: 0.9, ok: (e) => e.t === 'throw' && e.side === 0 && 'You stood your ground.', no: (e) => (lostBy(e) === 'buried' ? 'Right into the bank. Off the stripes.' : null) },
+    tryIt('echo', 'The Echo Snowball is yours now. Your throw comes again 1.1 seconds later. Move the mouse meanwhile: the second one goes where you aim by then.', ...aimed('echo'), { pics: ['right', 'move'], drill: { gives: { kind: 'drive', value: 2 } } }),
     { pics: ['back', 'hold'], text: 'He throws high and deep. The circle lies where it comes down.', drill: { gives: { kind: 'lob', value: 3 } }, times: 1, ok: caught },
-    { pics: ['side'], text: 'His Crystal Snowball comes back off the banks. It only counts if it hits you.', more: 'From behind as well. Watch the marks on the snow.', drill: { gives: { kind: 'drive', value: 3, power: 'crystal', beside: 1 } }, times: 1, ok: (e) => (e.t === 'shatter' ? 'Broken. Nobody scores.' : mine(e) ? 'Caught. Now it is yours.' : false), no: (e) => (lostBy(e) === 'hit' ? 'It is still there after the bank.' : null) },
+    { pics: ['side'], text: 'His Crystal Snowball is fast ice. If it gets past you, it comes back from your bank, straight at you. Nobody can catch it from behind: step aside.', drill: { gives: { kind: 'drive', value: 3, power: 'crystal', beside: 2.8, away: true } }, times: 1, ok: (e) => (e.t === 'shatter' ? 'Broken. Half its points instead of all.' : mine(e) ? 'Caught before it got past. Even better.' : false), no: (e) => (lostBy(e) === 'hit' ? 'Step aside as soon as it hits the bank.' : null) },
   ] },
-  oda: { title: 'Warming up', end: 'She is ready.', tasks: [tryIt('crystal', 'It comes back off the banks and counts only when it hits. You can be hit as well.')] },
+  oda: { title: 'Warming up', end: 'She is ready.', tasks: [tryIt('crystal', 'The Crystal Snowball is yours now. It is fast, however light. Throw it past me: then it comes back from behind.', (e) => e.t === 'glass' && 'And back it comes.', (e) => (e.t === 'point' && e.side === 0 && e.why === 'hit' ? 'A hit. Now once past me.' : null))] },
 };

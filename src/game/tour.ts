@@ -14,9 +14,9 @@ export interface Stop {
 
 /** The cup, from the first match to the last. */
 export const TOUR: Stop[] = [
-  { who: 'bruno', name: 'Bruno', is: 'Fells trees all week. Swings the same way.', tip: 'He swings the ball once or twice before he throws. Enough time to get back to the middle.', beat: 'Slow on his feet. A ball with three turns is too quick for him.', mood: 'morning', target: 15, sets: 1 },
-  { who: 'sanna', name: 'Sanna', is: 'Delivers the post on skates. Never stands still.', tip: 'She leans into every throw, so her ball bends out and comes back.', beat: 'High and deep is what she likes least.', mood: 'noon', target: 15, sets: 1, gives: 'time' },
-  { who: 'pim', name: 'Pim', is: 'Has been sliding down this hill since he was three.', tip: 'His ball skims the snow. Stand right behind it, slide into it, or jump over it.', beat: 'He slides after anything along the barriers. Throw over him.', mood: 'day', target: 15, sets: 1, gives: 'echo' },
-  { who: 'magnus', name: 'Magnus', is: 'Ferryman. Patient. Hardly ever misses.', tip: 'He throws high and deep, and his heavy balls shove you towards the snowbank.', beat: 'He remembers your throws. Never the same one twice.', mood: 'dusk', target: 15, sets: 1, gives: 'crystal' },
-  { who: 'oda', name: 'Oda', is: 'Your grandmother. Champion for thirty-one winters.', tip: 'She taught you every throw, and she counts which one you like best.', beat: 'If she leaves you a gap, it is on purpose.', mood: 'night', target: 11, sets: 2 },
+  { who: 'bruno', name: 'Bruno', is: 'Fells trees all week. Swings the same way.', tip: 'Winds up, then throws hard. His Avalanche Snowball shoves you far back.', beat: 'He is slow on his feet: make him run.', mood: 'morning', target: 15, sets: 1 },
+  { who: 'sanna', name: 'Sanna', is: 'Postwoman on skates. Never stands still.', tip: 'Her ball bends out and comes back. Her Time Snowball stops in the air.', beat: 'High and deep is what she likes least.', mood: 'noon', target: 15, sets: 1, gives: 'time' },
+  { who: 'pim', name: 'Pim', is: 'Sliding down this hill since he was three.', tip: 'His ball skims the snow. His Echo Snowball comes twice.', beat: 'He slides after far balls. Throw right at him.', mood: 'day', target: 15, sets: 1, gives: 'echo' },
+  { who: 'magnus', name: 'Magnus', is: 'Ferryman. Patient. Hardly ever misses.', tip: 'Throws high and deep. His Crystal Snowball comes back from behind.', beat: 'He remembers your throws. Never the same one twice.', mood: 'dusk', target: 15, sets: 1, gives: 'crystal' },
+  { who: 'oda', name: 'Oda', is: 'Your grandmother. 31 winters unbeaten.', tip: 'Has all four special snowballs, and counts which throw you like best.', beat: 'If she leaves you a gap, it is on purpose.', mood: 'night', target: 11, sets: 2 },
 ];

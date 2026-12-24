@@ -95,7 +95,7 @@ export class Play {
     for (const s of [0, 1] as const) Object.assign(this.now[s], this.pose(m.a[s]));
     this.ballNow.clear(); for (const b of m.balls) this.ballNow.set(b, new THREE.Vector3(b.x, b.y, b.z));
     for (const e of m.events) this.tell(e);
-    for (const s of [0, 1] as const) this.ground(m.a[s]);
+    for (const s of [0, 1] as const) { this.ground(m.a[s]); this.full(m.a[s]); }
     for (const b of m.balls) this.trail(b);
   }
 
@@ -126,9 +126,17 @@ export class Play {
     }
   }
 
+  /** Three dots full: dyed crumbs rise from the mitts until the special is used. The rival shows it as well. */
+  private full(a: Athlete) {
+    if (a.charge < POWER.need || a.hands === 'down' || Math.random() > 0.085) return; const b = this.match.held(a.side), f = ahead(a.side), x = b?.x ?? a.x + (Math.random() - 0.5) * 0.75, z = b?.z ?? a.z + f * 0.32, r = b ? radius(b.value) : 0.06;
+    this.world.powder.lump(x + (Math.random() - 0.5) * r, (b?.y ?? a.y + 1.05) + r, z, a.vx * 0.8, 1.7, a.vz * 0.8, 1, 0.5, 0.024 + r * 0.03, this.players[a.side].dye, 1);
+  }
+
   private trail(b: Ball) {
     if (b.state !== 'fly' || b.wait > 0) return;
     const p = this.ballWas.get(b), r = radius(b.value), { marks, powder } = this.world;
+    // An Avalanche Snowball tears up the snow it flies over: a cloud along the ground, never in front of the ball.
+    if (b.power === 'avalanche') { powder.lump(b.x + (Math.random() - 0.5) * r * 2, Math.max(0.05, b.y - r * 1.2), b.z, b.vx * 0.3, 0.1, b.vz * 0.3, 2, 1.1, 0.02 + r * 0.05); if (Math.random() < 0.3) powder.puff(b.x + (Math.random() - 0.5) * 0.4, 0.16, b.z, b.vx * 0.06, 0.45, b.vz * 0.06, 0.3 + r * 0.7, 0.5, 0.4); if (p && this.match.phase === 'rally') marks.groove(p.x, p.z, b.x, b.z, r * 0.8, 0.02 + r * 0.05); }
     if (p && b.y - r < 0.09 && this.match.phase === 'rally') marks.groove(p.x, p.z, b.x, b.z, r * 0.62, 0.03 + r * 0.05);
     if (b.y - r < 0.2 && b.kind === 'skim') powder.lump(b.x, 0.05, b.z, b.vx * 0.25, 1.4, b.vz * 0.25, 1, 1.4, 0.022);
     if (b.power !== 'crystal' && Math.random() < (b.rush > 1 ? 0.8 : 0.35)) powder.lump(b.x, b.y, b.z, b.vx * 0.55, 0.2, b.vz * 0.55, 1, 0.9, 0.012 + r * 0.02);
@@ -138,8 +146,8 @@ export class Play {
   private show(e: MatchEvent) {
     const m = this.match, { marks, powder, banks } = this.world, cam = this.camera;
     if (e.t === 'catch') {
-      const b = m.held(e.side)!, a = m.a[e.side], f = ahead(e.side), r = radius(e.value), mine = e.side === 0;
-      powder.lump(b.x, b.y, b.z, 0, 0.8, f * 1.2, e.perfect ? 16 : 9 + e.value * 2, 2.2, 0.03 + r * 0.05, this.players[e.side === 0 ? 1 : 0].dye, 0.25);
+      const a = m.a[e.side], f = ahead(e.side), r = radius(e.value), mine = e.side === 0;
+      powder.lump(e.x, e.y, e.z, 0, 0.8, f * 1.2, e.perfect ? 16 : 9 + e.value * 2, 2.2, 0.03 + r * 0.05, this.players[e.side === 0 ? 1 : 0].dye, 0.25);
       if (e.perfect) this.freeze(0.055 + e.value * 0.004); else { this.freeze(0.02 + e.value * 0.003); marks.pit(a.x, a.z, 0.35, 0.03); }
       if (mine) cam.knock(e.perfect ? 0.12 : 0.18 + e.value * 0.045, 0, 0, e.perfect ? 0.05 : 0.10 + e.value * 0.02);
     } else if (e.t === 'throw') {
@@ -154,11 +162,12 @@ export class Play {
     else if (e.t === 'land') { const a = m.a[e.side]; powder.lump(a.x, 0.04, a.z, 0, 1.1, 0, 14, 1.9, 0.035); powder.puff(a.x, 0.12, a.z, 0, 0.4, 0, 0.45, 0.5, 0.45); marks.pit(a.x, a.z, 0.4, 0.045); }
     else if (e.t === 'power') {
       // The ball turns special: its crust flies off.
-      const b = m.held(e.side)!, r = radius(e.value); powder.lump(b.x, b.y, b.z, 0, 0.9, 0, 18 + e.value * 3, 2.6, 0.03 + r * 0.06, e.power === 'crystal' ? undefined : this.players[e.side].dye, 0.5); powder.puff(b.x, b.y, b.z, 0, 0.3, 0, r * 2.2, 0.4, 0.5); this.freeze(0.045); if (e.side === 0) cam.knock(0.12, 0, 0, 0.04);
+      const r = radius(e.value); powder.lump(e.x, e.y, e.z, 0, 0.9, 0, 18 + e.value * 3, 2.6, 0.03 + r * 0.06, e.power === 'crystal' ? undefined : this.players[e.side].dye, 0.5); powder.puff(e.x, e.y, e.z, 0, 0.3, 0, r * 2.2, 0.4, 0.5); this.freeze(0.045); if (e.side === 0) cam.knock(0.12, 0, 0, 0.04);
     } else if (e.t === 'halt') {
       // Even the crumbs of its trail stop in the air.
       const b = m.balls.find((q) => q.wait > 0 && q.power === 'time'), r = radius(e.value); if (b) for (let k = 1; k < 15; k++) { const u = k * 0.011; powder.still(b.x - b.vx * u, b.y - b.vy * u, b.z - b.vz * u, POWER.beat, 2, r * 1.5, 0.018 + r * 0.045 * (1 - k / 18), this.players[e.side].dye, 0.45); }
     } else if (e.t === 'go') { powder.puff(e.x, e.y, e.z, 0, 0.2, 0, 0.5, 0.35, 0.45); cam.knock(0.1); }
+    else if (e.t === 'grow') { const r = radius(e.value); powder.lump(e.x, e.y, e.z, 0, 0.7, 0, 10 + e.value, 2.4, 0.03 + r * 0.05); powder.puff(e.x, 0.2, e.z, 0, 0.6, 0, 0.5 + r, 0.45, 0.5); }
     else if (e.t === 'echo') powder.lump(e.x, e.y, e.z, 0, 0.8, ahead(e.side) * 3, 8, 1.5, 0.03, this.players[e.side].dye, 0.6);
     else if (e.t === 'fade') { powder.lump(e.x, e.y, e.z, 0, 0.8, -Math.sign(e.z) * 1.6, 14, 1.8, 0.04, this.players[e.side].dye, 0.6); powder.puff(e.x, e.y, e.z * 0.98, 0, 0.3, 0, 0.6, 0.45, 0.5); }
     else if (e.t === 'merge') {
