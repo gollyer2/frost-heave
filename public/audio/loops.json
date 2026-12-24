@@ -1,0 +1,13 @@
+{
+  "bells_1_loop": {"length": 8.0, "offset": 0.1, "sampleRate": 44100, "samples": 352800, "offsetSamples": 4410},
+  "bells_2_loop": {"length": 8.0, "offset": 0.1, "sampleRate": 44100, "samples": 352800, "offsetSamples": 4410},
+  "bells_3_loop": {"length": 8.0, "offset": 0.1, "sampleRate": 44100, "samples": 352800, "offsetSamples": 4410},
+  "claps_1_loop": {"length": 8.0, "offset": 0.1, "sampleRate": 44100, "samples": 352800, "offsetSamples": 4410},
+  "claps_2_loop": {"length": 8.0, "offset": 0.1, "sampleRate": 44100, "samples": 352800, "offsetSamples": 4410},
+  "claps_3_loop": {"length": 8.0, "offset": 0.1, "sampleRate": 44100, "samples": 352800, "offsetSamples": 4410},
+  "fly_loop": {"length": 2.0, "offset": 0.1, "sampleRate": 44100, "samples": 88200, "offsetSamples": 4410},
+  "skid_loop": {"length": 2.0, "offset": 0.1, "sampleRate": 44100, "samples": 88200, "offsetSamples": 4410},
+  "skim_loop": {"length": 2.0, "offset": 0.1, "sampleRate": 44100, "samples": 88200, "offsetSamples": 4410},
+  "swing_loop": {"length": 2.0, "offset": 0.1, "sampleRate": 44100, "samples": 88200, "offsetSamples": 4410},
+  "wind_loop": {"length": 16.0, "offset": 0.1, "sampleRate": 44100, "samples": 705600, "offsetSamples": 4410}
+}
