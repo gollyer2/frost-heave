@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 const [name, plan, w = '960', h = '540', query = ''] = process.argv.slice(2);
 const base = join(process.env.LOCALAPPDATA, 'ms-playwright'), rev = readdirSync(base).filter((n) => /^chromium-\d+$/.test(n)).sort().pop();
 const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win64', 'chrome.exe'), headless: true, args: ['--headless=new', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
-const page = await bro.newPage({ viewport: { width: +w, height: +h } });
+const page = await bro.newPage({ viewport: { width: +w, height: +h } }); page.setDefaultTimeout(90000);
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log('PAGE', m.type(), m.text().slice(0, 1500)); }); page.on('pageerror', (e) => console.log('ERROR', String(e.stack || e).slice(0, 1500)));
 await page.goto(`${process.env.URL_ ?? 'http://localhost:5190/'}?still&menu&${query}`);
 await page.waitForFunction(() => /Click|could not/.test(document.querySelector('#load .said')?.textContent ?? ''), null, { timeout: 60000 });

@@ -16,7 +16,7 @@ type Stance = 'stand' | 'slide' | 'air';
 interface Plan { at: number; x: number; z: number; ballX: number; stance: Stance; off: number; slip: boolean }
 
 /** What to do with the ball in the mitts. */
-interface Throw { kind: Kind; turn: number; ax: number; az: number; go: number; run: number }
+export interface Throw { kind: Kind; turn: number; ax: number; az: number; go: number; run: number }
 
 /**
  * A computer player. It presses the same buttons as a person, reads a throw with a delay and misses the
@@ -25,7 +25,7 @@ interface Throw { kind: Kind; turn: number; ax: number; az: number; go: number; 
 export class Rival {
   readonly side: Side;
   style: Style;
-  private rng: Rng;
+  protected rng: Rng;
   private readAt = -1;
   private ball: Ball | null = null;
   private plan: Plan | null = null;
@@ -221,7 +221,10 @@ export class Rival {
     return this.done(i, left > 0.05 || left <= 0);
   }
 
-  private choose(m: Match, b: Ball): Throw {
+  /** Takes the hand off the button, whatever it was about to do. */
+  protected free() { this.down = false; }
+
+  protected choose(m: Match, b: Ball): Throw {
     const st = this.style, you = m.a[other(this.side)], me = m.a[this.side], f = ahead(this.side), rng = this.rng;
     const deep = -you.z * ahead(other(this.side)), w = { ...st.body };
     if (rng.chance(st.wit)) {

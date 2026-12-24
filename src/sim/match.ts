@@ -56,6 +56,20 @@ export class Match {
     return this.balls.find((b) => b.by === s && (b.state === 'held' || b.state === 'pack'));
   }
 
+  /** Puts a ball into somebody's mitts, for lessons: as heavy as you like, special or not. */
+  give(s: Side, value: number, power: Power | null = null): void {
+    const a = this.a[s], b = newBall(s, value); b.state = 'held'; b.power = power; b.bands = Array.from({ length: value }, (_, k) => ((value - 1 - k) % 2 ? other(s) : s));
+    b.x = a.x; b.y = 1; b.z = a.z + ahead(s) * 0.5; this.balls = [b]; this.to(a, 'hold');
+    a.swing = { angle: 0, way: 1, passes: 0, sincePass: 9, gone: -1, perfect: false, slip: false, serve: false }; this.set('rally');
+  }
+
+  /** The ball falls to powder and nobody loses anything: a lesson goes on to the next exercise. */
+  drop(): void {
+    for (const b of this.balls) if (b.state !== 'gone') { if (!b.echo) this.events.push({ t: 'fade', side: b.by, x: b.x, y: b.y, z: b.z, value: b.value }); b.state = 'gone'; }
+    for (const a of this.a) { a.swing = null; a.push = 0; if (a.hands === 'hold' || a.hands === 'pack') this.to(a, 'free'); }
+    this.balls = []; this.set('serve');
+  }
+
   step(i0: Input, i1: Input): void {
     this.events = [];
     this.t += DT; this.phaseT += DT;
