@@ -59,6 +59,8 @@ export class Light {
     scene.add(this.sky, s, s.target, this.fill);
   }
 
+  shadows(size: number) { const s = this.sun.shadow; s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }
+
   set(name: MoodName) {
     const m: Mood = MOODS[name];
     this.dir.set(...m.sun).normalize();

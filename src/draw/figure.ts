@@ -18,6 +18,7 @@ export interface Figure {
   heave?(kind: Kind, way: number): void;
   /** Joy, defeat, a wave. */
   play?(clip: string, loop?: boolean): void;
+  has?(clip: string): boolean;
   update(a: Athlete, p: Pose, ball: THREE.Vector3 | null, size: number, dt: number): void;
 }
 

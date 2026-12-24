@@ -17,7 +17,7 @@ export function strokes(text: string, gap = 175): { lines: Line[]; width: number
 }
 
 /** The same line, in points an even step apart. */
-function even(l: Line, step: number): { x: number; y: number; a: number }[] {
+export function even(l: Line, step: number): { x: number; y: number; a: number }[] {
   const out: { x: number; y: number; a: number }[] = []; let left = 0;
   for (let i = 0; i < l.length - 1; i++) {
     const [ax, ay] = l[i], [bx, by] = l[i + 1], d = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
@@ -30,27 +30,30 @@ function even(l: Line, step: number): { x: number; y: number; a: number }[] {
 
 const mix = (a: THREE.Color, b: THREE.Color, k: number) => '#' + a.clone().lerp(b, k).getHexString(THREE.SRGBColorSpace);
 
-/** A word laid out of one thick strand of two-ply wool, lit from the upper left. */
-export function yarn(text: string, o: { size: number; col: string; thick?: number; pad?: number }): HTMLCanvasElement {
-  const k = o.size / 700, w = (o.thick ?? 150) * k, pad = o.pad ?? w * 1.1, { lines, width } = strokes(text, 190 + (o.thick ?? 150) * 0.35), c = document.createElement('canvas');
-  c.width = Math.ceil(width * k + w + pad * 2); c.height = Math.ceil(o.size + w + pad * 2);
-  const g = c.getContext('2d')!, col = new THREE.Color(o.col), black = new THREE.Color('#0b1430'), white = new THREE.Color('#ffffff'), ox = pad + w / 2, oy = pad + w / 2;
-  g.lineCap = g.lineJoin = 'round';
-  const trace = (l: Line, dx = 0, dy = 0) => { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(ox + x * k + dx, oy + y * k + dy) : g.moveTo(ox + x * k + dx, oy + y * k + dy))); if (l.length === 2 && Math.abs(l[0][1] - l[1][1]) < 2 && l[0][0] === l[1][0]) g.lineTo(ox + l[1][0] * k + 0.1, oy + l[1][1] * k); };
-  g.save(); g.shadowColor = 'rgba(20,35,80,.45)'; g.shadowBlur = w * 0.45; g.shadowOffsetX = w * 0.14; g.shadowOffsetY = w * 0.24; g.strokeStyle = mix(col, black, 0.45); g.lineWidth = w; for (const l of lines) { trace(l); g.stroke(); } g.restore();
-  for (const l of lines) {
-    // Body with a dark lower and a light upper side, then the twist of the two plies, then loose fibres.
-    g.strokeStyle = mix(col, black, 0.38); g.lineWidth = w; trace(l); g.stroke(); g.strokeStyle = o.col; g.lineWidth = w * 0.8; trace(l, -w * 0.03, -w * 0.06); g.stroke(); g.strokeStyle = mix(col, white, 0.2); g.lineWidth = w * 0.4; trace(l, -w * 0.1, -w * 0.15); g.stroke();
-    const step = (w * 0.36) / k;
-    for (const p of even(l, step)) {
-      const x = ox + p.x * k, y = oy + p.y * k, a = p.a + 0.95; g.save(); g.translate(x, y); g.rotate(a);
-      g.strokeStyle = mix(col, black, 0.5); g.globalAlpha = 0.62; g.lineWidth = w * 0.075; g.beginPath(); g.moveTo(-w * 0.5, 0); g.bezierCurveTo(-w * 0.25, -w * 0.1, w * 0.25, w * 0.1, w * 0.5, 0); g.stroke();
-      g.strokeStyle = mix(col, white, 0.42); g.globalAlpha = 0.5; g.lineWidth = w * 0.06; g.beginPath(); g.moveTo(-w * 0.4, w * 0.09); g.bezierCurveTo(-w * 0.2, 0, w * 0.15, w * 0.16, w * 0.4, w * 0.09); g.stroke(); g.restore();
-    }
-    g.globalAlpha = 0.5; g.lineWidth = Math.max(0.6, w * 0.018); g.strokeStyle = mix(col, white, 0.35);
-    for (const p of even(l, (w * 0.2) / k)) { const r = Math.random, a = r() * 6.3, x = ox + p.x * k + Math.cos(a) * w * 0.45, y = oy + p.y * k + Math.sin(a) * w * 0.45; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + 0.8) * w * 0.12, y + Math.sin(a + 0.8) * w * 0.12, x + Math.cos(a + 1.3) * w * 0.17, y + Math.sin(a + 1.3) * w * 0.17); g.stroke(); }
-    g.globalAlpha = 1;
+/** Smooth chance on a grid, 0 to 1. */
+function cloud(seed: number) {
+  const h = (x: number, y: number) => { const q = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return q - Math.floor(q); };
+  return (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
+}
+
+/** A word as if dye had been thrown into snow: torn edges, grains that stayed white, drops all around. */
+export function dyed(text: string, o: { size: number; col: string; thick?: number; drops?: number }): HTMLCanvasElement {
+  const k = o.size / 700, w = (o.thick ?? 150) * k, pad = Math.ceil(w * 1.35), { lines, width } = strokes(text, 185 + (o.thick ?? 150) * 0.4), c = document.createElement('canvas');
+  const W = (c.width = Math.ceil(width * k + w + pad * 2)), H = (c.height = Math.ceil(o.size + w + pad * 2)), g = c.getContext('2d', { willReadFrequently: true })!, ox = pad + w / 2, oy = pad + w / 2, S = Math.random() * 99;
+  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = '#fff';
+  const trace = (wide: number, a: number) => { g.globalAlpha = a; g.lineWidth = wide; for (const l of lines) { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(ox + x * k, oy + y * k + (l.length === 2 && l[0][0] === x && i ? 0.1 : 0)) : g.moveTo(ox + x * k, oy + y * k))); g.stroke(); } };
+  for (let i = 0; i < 7; i++) trace(w * (1.42 - i * 0.13), 0.24);
+  const all = lines.flatMap((l) => even(l, 40)); g.globalAlpha = 0.95;
+  for (let i = 0; i < (o.drops ?? 9 * text.length); i++) { const p = all[Math.floor(Math.random() * all.length)], a = Math.random() * 6.3, d = w * (0.72 + Math.random() ** 2 * 0.75), r = w * (0.025 + Math.random() ** 2 * 0.1); g.beginPath(); g.arc(ox + p.x * k + Math.cos(a) * d, oy + p.y * k + Math.sin(a) * d, r, 0, 7); g.fill(); }
+  const im = g.getImageData(0, 0, W, H), d = im.data, m = new Float32Array(W * H); for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] / 255;
+  const n1 = cloud(S), n2 = cloud(S + 5), n3 = cloud(S + 9), col = new THREE.Color(o.col), R = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))), st = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, q = 9 / w;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, v = m[i], f = n1(x * q, y * q) * 0.45 + n2(x * q * 2.7, y * q * 2.7) * 0.35 + n3(x * q * 6.5, y * q * 6.5) * 0.2, a = v <= 0.01 ? 0 : st(0.42, 0.6, v + (f - 0.5) * 0.85 * (1 - st(0.75, 1, v)) + (f - 0.5) * 0.12);
+    // Pressed in: dark where the light does not reach, bright on the far edge, and grains of clean snow.
+    const e = 3, up = m[Math.max(0, y - e) * W + Math.max(0, x - e)], dn = m[Math.min(H - 1, y + e) * W + Math.min(W - 1, x + e)], bevel = (dn - up) * 0.5, white = st(0.66, 0.86, n3(x * q * 5, y * q * 5) * 0.55 + n2(x * q * 9, y * q * 9) * 0.45) * 0.5, lit = 0.86 + (f - 0.5) * 0.5 - bevel * 0.55;
+    const mix = (z: number) => R((z * lit) * (1 - white) + 0.86 * white); d[i * 4] = mix(col.r); d[i * 4 + 1] = mix(col.g); d[i * 4 + 2] = mix(col.b); d[i * 4 + 3] = a * 255;
   }
+  g.putImageData(im, 0, 0);
   return c;
 }
 

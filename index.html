@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Frost Heave</title>
+<meta name="description" content="Catch the snowball, swing it round, heave it back. Every catch makes it bigger.">
 <link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;background:#dde7f5}</style>
 </head>
 <body>
-<canvas></canvas>
-<div id="score">0 : 0</div>
+<canvas id="view" tabindex="-1"></canvas>
+<div id="ui"></div>
+<div id="load"><canvas width="440" height="440"></canvas><div class="said">&nbsp;</div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

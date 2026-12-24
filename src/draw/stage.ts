@@ -79,8 +79,17 @@ export class Stage {
     this.u.uAspect.value = W / H; this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
   }
 
-  render(t: number) {
-    this.resize();
+  /** Looks after the speed by itself. */
+  watch = false; private slow = 0; private seen = 0; private calm = 0;
+  set(q: QualityName) { if (q !== this.quality) { this.quality = q; this.light.shadows(QUALITY[q].shadow); } }
+  private mind(dt: number) {
+    if (!this.watch || dt <= 0 || dt > 0.09) return; this.slow += (dt - this.slow) * 0.02; if (++this.seen < 150) return;
+    // Fewer than 50 pictures a second for a while: one step less, then look again.
+    if (this.slow > 0.0205 && ++this.calm > 60) { this.seen = 0; this.calm = 0; this.slow = 0.012; if (this.quality === 'high') this.set('medium'); else if (this.quality === 'medium') this.set('low'); else this.auto = Math.max(0.55, this.auto * 0.85); } else if (this.slow <= 0.0205) this.calm = 0;
+  }
+
+  render(t: number, dt = 0) {
+    this.mind(dt); this.resize();
     const { r, u, quad, blur } = this;
     this.light.u.uTime.value = t; u.uT.value = t; this.light.sky.position.copy(this.cam.position);
     r.autoClear = true; r.setRenderTarget(this.main); r.render(this.scene, this.cam);

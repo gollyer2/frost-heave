@@ -83,8 +83,8 @@ export function limb(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Ob
   const ang = (o: number, p: number, q: number) => Math.acos(Math.min(1, Math.max(-1, (o * o + p * p - q * q) / (2 * o * p))));
   X.subVectors(C, A); Y.subVectors(B, A); AX.crossVectors(X, Y); if (AX.lengthSq() < 1e-8) AX.copy(hint ?? AX.set(1, 0, 0)); AX.normalize();
   const da = ang(ab, at, bc) - ang(ab, ac, bc), db = ang(ab, bc, at) - ang(ab, bc, ac);
-  Q.setFromAxisAngle(AX, da); turnBone(upper, Q); Q.setFromAxisAngle(AX, -db); 
-  // The axis has not moved: both turns lie in the same plane. Opening the elbow turns the lower bone back.
+  Q.setFromAxisAngle(AX, da); turnBone(upper, Q); Q.setFromAxisAngle(AX, db);
+  // The axis has not moved: both turns lie in the same plane, and opening the elbow goes on in the same direction.
   turnBone(lower, Q); placeOf(end, C); X.subVectors(C, A).normalize(); Z.subVectors(to, A).normalize(); R.setFromUnitVectors(X, Z); turnBone(upper, R);
 }
 

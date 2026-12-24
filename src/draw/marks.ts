@@ -73,7 +73,9 @@ export class Marks {
   flush(r: THREE.WebGLRenderer) {
     if (!this.wipe && !this.n) return;
     const auto = r.autoClear, was = r.getRenderTarget(); r.autoClear = false;
-    if (this.wipe) { r.setClearColor(0, 0); for (const t of [this.dig, this.dye]) { r.setRenderTarget(t); r.clear(true, false, false); } this.wipe = false; }
+    if (this.wipe) { r.setClearColor(0, 0); for (const t of [this.dig, this.dye]) { r.setRenderTarget(t); r.clear(true, false, false); } this.wipe = false;
+      // An empty picture on top, so that the small copies for the distance forget the old splashes too.
+      this.geo.instanceCount = 0; this.mesh.material = this.dyeM; r.render(this.scene, this.cam); }
     if (this.n) {
       this.geo.instanceCount = this.n; for (const q of [this.a, this.b, this.c]) { q.clearUpdateRanges(); q.addUpdateRange(0, this.n * 4); q.needsUpdate = true; }
       this.mesh.material = this.digM; r.setRenderTarget(this.dig); r.render(this.scene, this.cam);

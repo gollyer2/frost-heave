@@ -1,0 +1,19 @@
+import type { QualityName } from '../draw/stage.ts';
+import type { RivalName } from '../ai/styles.ts';
+import type { Power } from './tour.ts';
+
+export interface Settings { sound: number; music: number; sense: number; quality: QualityName | 'auto'; pace: number; shake: number }
+export interface Won { score: [number, number]; rally: number }
+export interface Save { learned: string[]; won: Partial<Record<RivalName, Won>>; lost: Partial<Record<RivalName, number>>; power: Power | null; heaviest: number; set: Settings }
+
+const KEY = 'frost-heave-1';
+const fresh = (): Save => ({ learned: [], won: {}, lost: {}, power: null, heaviest: 0, set: { sound: 0.8, music: 0.6, sense: 1, quality: 'auto', pace: 1, shake: 1 } });
+
+/** What the game remembers on this computer. Some pages forbid that: then it lasts until the page is closed. */
+export function load(): Save {
+  const s = fresh();
+  try { const q = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Save>; return { ...s, ...q, set: { ...s.set, ...q.set } }; } catch { return s; }
+}
+export function store(s: Save) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not allowed here */ } }
+/** Starts the cup again, settings stay. */
+export function again(s: Save) { Object.assign(s, { ...fresh(), set: s.set }); store(s); }

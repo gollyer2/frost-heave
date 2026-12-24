@@ -3,6 +3,7 @@ import { ahead, type Side } from '../sim/court.ts';
 import { COURT } from '../sim/tune.ts';
 import { NOISE } from './noise.ts';
 import { snowy } from './snow.ts';
+import { even, strokes } from './yarn.ts';
 
 const WIDE = COURT.wide * 2 + 1.6, HIGH = 3.2;
 
@@ -22,8 +23,8 @@ export class Bank {
     this.side = side;
     const s = -ahead(side), px = 72;
     this.map = new THREE.WebGLRenderTarget(Math.round(WIDE * px), Math.round(HIGH * px), { type: THREE.HalfFloatType, depthBuffer: false });
-    const nx = 300, rows: [number, number][] = [];
-    for (let i = 0; i < PROFILE.length - 1; i++) { const [a, b] = [PROFILE[i], PROFILE[i + 1]], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (a[1] < 2.7 ? 0.034 : 0.12))); for (let k = 0; k < n; k++) rows.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }
+    const nx = 460, rows: [number, number][] = [];
+    for (let i = 0; i < PROFILE.length - 1; i++) { const [a, b] = [PROFILE[i], PROFILE[i + 1]], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (a[1] < 2.7 ? 0.0235 : 0.12))); for (let k = 0; k < n; k++) rows.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }
     rows.push(PROFILE[PROFILE.length - 1]);
     const pos: number[] = [], ix: number[] = [];
     for (const [d, y] of rows) for (let i = 0; i <= nx; i++) pos.push(((i / nx) - 0.5) * WIDE, y, d);
@@ -32,10 +33,10 @@ export class Bank {
     this.u = { uSunDir: { value: sun }, uHole: { value: this.map.texture }, uS: { value: s }, uHalf: { value: COURT.half }, uWide: { value: new THREE.Vector2(WIDE, HIGH) }, uHt: { value: new THREE.Vector2(1 / this.map.width, 1 / this.map.height) }, uCut: { value: 0 } };
     const m = new THREE.MeshStandardMaterial({ color: '#eff3fb', roughness: 0.95 });
     const shape = `uniform sampler2D uHole; uniform vec2 uWide,uHt; uniform float uS,uHalf;
-      float bumps(vec2 p){ return (vn(p*.9+uS*7.)-.5)*.34+(vn(p*2.3+3.)-.5)*.16+(vn(p*6.1)-.5)*.05; }
+      float bumps(vec2 p){ return (vn(p*.9+uS*7.)-.5)*.34+(vn(p*2.3+3.)-.5)*.11+(vn(p*6.1)-.5)*.03; }
       vec2 huv(vec2 p){ return vec2(p.x/uWide.x+.5,p.y/uWide.y); }
       // Deep where somebody lies, with a broken edge.
-      float hole(vec2 p){ vec2 j=vec2(vn(p*23.)-.5,vn(p*23.+9.)-.5)*.035; vec2 uv=huv(p+j); float d=texture2D(uHole,uv).r*.4; for(int i=0;i<4;i++){ vec2 o=vec2(i<2?1.:-1.,(i&1)==0?1.:-1.)*uHt*1.4; d+=texture2D(uHole,uv+o).r*.15; } return d; }`;
+      float hole(vec2 p){ vec2 j=vec2(vn(p*14.)-.5,vn(p*14.+9.)-.5)*.045; vec2 uv=huv(p+j); float d=texture2D(uHole,uv).r*.4; for(int i=0;i<4;i++){ vec2 o=vec2(i<2?1.:-1.,(i&1)==0?1.:-1.)*uHt*1.4; d+=texture2D(uHole,uv+o).r*.15; } return d; }`;
     snowy(m, this.u, /* glsl */ `
         float hd=vH; vec2 q2=vB; float e2=.022; float h1=hole(q2),hx=hole(q2+vec2(e2,0.))-h1,hy=hole(q2+vec2(0.,e2))-h1;
         // The slope of the wall itself, then the hollow in it, then the crumbs.
@@ -90,6 +91,14 @@ export class Bank {
     const was = r.getRenderTarget(), auto = r.autoClear;
     this.begin(r); this.dot.position.set(x, y, -ahead(this.side) * (COURT.half + size * 0.15)); this.dot.scale.setScalar(size * 1.08); this.dot.updateMatrixWorld();
     r.render(this.scene, this.cam); r.setRenderTarget(was); r.autoClear = auto;
+  }
+
+  /** Presses a word into the snow. (x, y) is the middle, size the height of the capitals; read from the court. */
+  write(r: THREE.WebGLRenderer, word: string, x: number, y: number, size: number, thick: number, deep = 0.17) {
+    const { lines, width } = strokes(word, 215), k = size / 700, mirror = ahead(this.side);
+    const was = r.getRenderTarget(), auto = r.autoClear; this.begin(r); this.dot.scale.setScalar(thick / 2);
+    for (const l of lines) for (const p of even(l, (thick * 0.16) / k)) { this.dot.position.set(x + (p.x - width / 2) * k * mirror, y + (350 - p.y) * k, -mirror * (COURT.half + deep)); this.dot.updateMatrixWorld(); r.render(this.scene, this.cam); }
+    r.setRenderTarget(was); r.autoClear = auto;
   }
 
   /** Nothing to draw yet, but the map has to be empty before it is looked at. */

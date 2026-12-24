@@ -24,6 +24,8 @@ export class Play {
   onEvent: (e: MatchEvent, m: Match) => void = () => {};
   onStep: (s: Side, x: number, z: number, speed: number) => void = () => {};
   paused = false; guide = { path: true, ring: true };
+  /** Nobody plays yet, but everybody breathes. */
+  hold = false;
   /** Time runs this fast; a stop on impact is a moment at 0. */
   pace = 1;
   t = 0;
@@ -54,7 +56,7 @@ export class Play {
   /** One picture. now is the time of the page in milliseconds. */
   frame(now: number) {
     const dt = Math.min(now - (this.last || now), 100); this.last = now;
-    if (!this.paused) this.advance(dt, now);
+    if (!this.paused && !this.hold) this.advance(dt, now);
     this.draw(this.paused ? 0 : dt / 1000);
   }
 
@@ -171,10 +173,10 @@ export class Play {
     for (const s of [0, 1] as const) this.players[s].figure.look = eyes ?? this.head[s === 0 ? 1 : 0].copy(this.players[s === 0 ? 1 : 0].figure.group.position).setY(1.4);
     for (const s of [0, 1] as const) this.players[s].figure.update(m.a[s], this.poses[s], at[s], size[s], dt);
     const me = m.a[0], held = m.held(0), top = m.balls.reduce((q, b) => Math.max(q, b.value), 0), fallen = me.fell && me.fell.stage !== 'fly' ? me : null;
-    this.camera.mode = this.camera.mode === 'free' ? 'free' : fallen && fallen.fell!.stage === 'lie' ? 'bank' : 'play';
-    this.camera.update(this.poses[0], top, dt, fallen);
+    const cam = this.camera; if (cam.mode === 'play' || cam.mode === 'bank') cam.mode = fallen && fallen.fell!.stage === 'lie' ? 'bank' : 'play';
+    cam.update(this.poses[0], top, dt, fallen);
     const c = this.controls, coming = m.phase === 'rally' ? m.balls.find((b) => b.by === 1 && b.state === 'fly') : undefined;
-    w.guide.update(me, held, coming, kindOf(me), c?.aim.x ?? 0, c?.aim.y ?? -6, dt, this.t, { path: !!c && this.guide.path && m.phase !== 'over', ring: this.guide.ring, aim: !!c && me.hands !== 'down' && m.phase !== 'over' });
+    w.guide.update(me, held, coming, kindOf(me), c?.aim.x ?? 0, c?.aim.y ?? -6, dt, this.t, { path: !!c && !this.hold && this.guide.path && m.phase !== 'over', ring: this.guide.ring, aim: !!c && !this.hold && me.hands !== 'down' && m.phase !== 'over' });
     w.update(dt, this.camera.cam.position);
   }
 }

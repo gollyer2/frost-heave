@@ -4,7 +4,6 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { inAir, isSliding, type Athlete } from '../sim/athlete.ts';
 import { ahead, right } from '../sim/court.ts';
 import type { Kind } from '../sim/ball.ts';
-import { JUMP, SLIDE } from '../sim/tune.ts';
 import type { Figure, Pose as Place } from './figure.ts';
 import { above, blend, Carry, limb, Moves, placeOf, Pose, sample, setWorldTurn, Tail, turnBone, type Clip } from './rig.ts';
 
@@ -14,20 +13,23 @@ const RUNS = { f: 7, b: 5.5, l: 6.5, r: 6.5 } as const;
 const wrap = (a: number) => a - TAU * Math.round(a / TAU), ease = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); };
 
 export type Who = 'you' | 'bruno' | 'sanna' | 'pim' | 'magnus' | 'oda';
+/** How everybody is dressed and built. */
 const DRESS: Record<Who, { head: string; extra?: string; stout?: number; slight?: number; size?: number }> = {
   you: { head: 'Head_You' }, bruno: { head: 'Head_Bruno', stout: 1, size: 1.03 }, sanna: { head: 'Head_Sanna', slight: 0.35 }, pim: { head: 'Head_Pim', slight: 0.9, size: 0.94 }, magnus: { head: 'Head_Magnus', stout: 0.55, size: 1.05 }, oda: { head: 'Head_Oda', extra: 'Extra_Oda', stout: 0.35, size: 0.95 },
 };
 
 /** The people of the game and everything they can do, loaded once. */
 export class Cast {
-  model!: THREE.Object3D; anims!: THREE.AnimationClip[];
+  model!: THREE.Object3D; anims!: THREE.AnimationClip[]; moves: Moves | null = null; private made = new Map<string, AthleteView>();
   async load(step?: (part: number) => void) {
     const l = new GLTFLoader(), part = [0, 0], one = (i: number) => (e: ProgressEvent) => { if (e.lengthComputable) { part[i] = e.loaded / e.total; step?.((part[0] * 5 + part[1]) / 6); } };
     const [a, m] = await Promise.all([l.loadAsync('models/athlete.glb', one(0)), l.loadAsync('models/moves.glb', one(1))]); this.model = a.scene; this.anims = m.animations;
     a.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; for (const t of [m?.map, m?.normalMap, m?.roughnessMap]) if (t) t.anisotropy = 8; });
     return this;
   }
-  make(who: Who, dye: THREE.Color): AthleteView { return new AthleteView(this, who, dye); }
+  make(who: Who, dye: THREE.Color, size = 1): AthleteView { return new AthleteView(this, who, dye, size); }
+  /** The one and only of that name. */
+  get(who: Who, dye: THREE.Color): AthleteView { let v = this.made.get(who); if (!v) this.made.set(who, (v = this.make(who, dye))); v.fresh(); return v; }
 }
 
 interface Foot { hip: THREE.Bone; knee: THREE.Bone; ankle: THREE.Bone; toe: THREE.Bone; on: boolean; x: number; z: number; ox: number; oz: number; step: number; fx: number; fz: number; lift: number; side: number }
@@ -48,8 +50,11 @@ export class AthleteView implements Figure {
   private feet: Foot[]; private arms: Arm[]; private tails: Tail[]; private was = new THREE.Vector3(); private vel = new THREE.Vector3(); private lean = new THREE.Vector3(); private headYaw = 0; private headPitch = 0; private holding = false; private first = true; private wind = new THREE.Vector3(); private time = Math.random() * 9;
   private v = new THREE.Vector3(); private w = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private grip = [0, 0];
 
-  constructor(cast: Cast, who: Who, dye: THREE.Color) {
-    this.who = who; const o = DRESS[who], keep = new Set(['Body', 'Mitts', 'Scarf', o.head, o.extra ?? '']); this.size = o.size ?? 1;
+  /** Arms straight out and legs together, 0 to 1: the letter T. */
+  tee = 0;
+
+  constructor(cast: Cast, who: Who, dye: THREE.Color, size = 1) {
+    this.who = who; const o = DRESS[who], keep = new Set(['Body', 'Mitts', 'Scarf', o.head, o.extra ?? '']); this.size = (o.size ?? 1) * size;
     this.root = clone(cast.model); this.group.add(this.root); const drop: THREE.Object3D[] = [], names = ['Body', 'Mitts', 'Scarf', ...Object.values(DRESS).flatMap((q) => [q.head, q.extra ?? ''])];
     this.root.traverse((n) => {
       if ((n as THREE.Bone).isBone) { this.bones.push(n as THREE.Bone); this.b[n.name] = n as THREE.Bone; }
@@ -61,7 +66,7 @@ export class AthleteView implements Figure {
       const k = m.morphTargetDictionary; if (k && m.morphTargetInfluences) for (const s of ['stout', 'slight'] as const) if (k[s] !== undefined) m.morphTargetInfluences[k[s]] = o[s] ?? 0;
     });
     for (const d of drop) d.removeFromParent();
-    const n = this.bones.length; this.moves = new Moves(cast.anims, this.bones); this.low = new Pose(n); this.up = new Pose(n); this.tmp = new Pose(n); this.shown = new Pose(n);
+    const n = this.bones.length; this.moves = cast.moves ??= new Moves(cast.anims, this.bones); this.low = new Pose(n); this.up = new Pose(n); this.tmp = new Pose(n); this.shown = new Pose(n);
     const isUp = (s: string) => /^(Spine|Chest|Neck|Head|Shoulder|UpperArm|LowerArm|Hand|Fingers|Thumb)/.test(s), isLow = (s: string) => /^(Hips|Thigh|Shin|Foot|Toe)/.test(s);
     this.upper = this.bones.flatMap((b, i) => (isUp(b.name) ? [i] : [])); this.lower = this.bones.flatMap((b, i) => (isLow(b.name) ? [i] : []));
     this.carryLow = new Carry(n, [...this.lower, ...this.upper], true); this.carryUp = new Carry(n, this.upper, false);
@@ -79,6 +84,8 @@ export class AthleteView implements Figure {
   heave(kind: Kind, way: number) { const s = way > 0 ? '_r' : '_l'; this.thrown = { clip: kind === 'lob' ? 'throw_lob' : kind === 'smash' ? 'throw_smash' : kind === 'skim' ? 'throw_skim' + s : 'throw_drive' + s, t: 0, kind }; }
   play(clip: string, loop = false) { if (this.has(clip)) this.free = { clip, t: 0, loop }; }
   rest() { this.free = null; }
+  /** Forgets everything that went on before. */
+  fresh() { this.first = true; this.free = null; this.thrown = null; this.look = null; this.onStep = null; this.keyLow = this.keyUp = ''; this.upW = this.runW = 0; this.landT = 9; for (const f of this.feet) { f.on = false; f.step = -1; f.ox = f.oz = f.lift = 0; } }
 
   /** Everything the body does right now: one move for all of it, perhaps another for what is above the hips. */
   private pick(a: Athlete, p: Place, dt: number, v: number): { low: string; t: number; up: string; ut: number; fade: number; turn: number } {
@@ -146,9 +153,16 @@ export class AthleteView implements Figure {
     const ground = p.y < 0.01 && a.hands !== 'down' && !isSliding(a) && !now.low.startsWith('swing_low') && !now.low.startsWith('throw_skim') && !now.low.startsWith('pack');
     this.plant(ground, v, vx, vz, dt, now.low.startsWith('swing'));
     this.watch(a, now.low, dt);
+    if (this.tee > 0) this.letter();
     this.hands(ball, size, dt, g.position, a);
     this.time += dt; this.wind.set(Math.sin(this.time * 1.3) * 1.2 + 1.5, 0, Math.sin(this.time * 0.9 + 2) * 0.9); for (const t of this.tails) t.update(Math.min(dt, 0.05), this.wind);
     this.first = false;
+  }
+
+  private letter() {
+    const k = this.tee, side = this.d.set(1, 0, 0).applyQuaternion(this.group.quaternion).clone(), to = new THREE.Vector3(), from = new THREE.Vector3();
+    this.arms.forEach((m) => { placeOf(m.up, to).addScaledVector(side, m.side * 0.54 * this.size); placeOf(m.hand, from); limb(m.up, m.low, m.hand, from.lerp(to, k)); });
+    this.feet.forEach((q) => { placeOf(q.hip, to).addScaledVector(side, -q.side * 0.03 * this.size); to.y -= 0.78 * this.size; placeOf(q.ankle, from); limb(q.hip, q.knee, q.ankle, from.lerp(to, k)); });
   }
 
   /** Boots stay where they were set down, until the leg would have to stretch; then they take a step. */
@@ -173,7 +187,7 @@ export class AthleteView implements Figure {
 
   /** Eyes on the ball. */
   private watch(a: Athlete, low: string, dt: number) {
-    let yaw = 0, pitch = 0; const busy = a.hands === 'hold' || a.hands === 'down' || a.hands === 'pack' || !!this.free || low.startsWith('throw');
+    let yaw = 0, pitch = 0; const busy = a.hands === 'hold' || a.hands === 'down' || a.hands === 'pack' || (!!this.free && this.free.clip !== 'stand') || low.startsWith('throw');
     if (this.look && !busy) { this.b.Chest.getWorldQuaternion(this.q).invert(); placeOf(this.b.Head, this.v); this.d.copy(this.look).sub(this.v); if (this.d.length() > 0.5) { this.d.applyQuaternion(this.q); yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(this.d.x, this.d.z))) * 0.75; pitch = Math.max(-0.5, Math.min(0.6, Math.atan2(this.d.y, Math.hypot(this.d.x, this.d.z)))) * 0.6; } }
     const k = 1 - Math.exp(-dt * 12); this.headYaw += (yaw - this.headYaw) * k; this.headPitch += (pitch - this.headPitch) * k; if (Math.abs(this.headYaw) + Math.abs(this.headPitch) < 0.005) return;
     this.b.Chest.getWorldQuaternion(this.q); this.w.set(0, 1, 0).applyQuaternion(this.q); this.q2.setFromAxisAngle(this.w, this.headYaw * 0.4); turnBone(this.b.Neck, this.q2); this.q2.setFromAxisAngle(this.w, this.headYaw * 0.6); turnBone(this.b.Head, this.q2);
@@ -199,4 +213,3 @@ export class AthleteView implements Figure {
 
   get isHolding() { return this.holding; }
 }
-void JUMP; void SLIDE;
