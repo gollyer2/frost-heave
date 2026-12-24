@@ -10,7 +10,7 @@ const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win6
 const page = await bro.newPage({ viewport: { width: w, height: h } });
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log('PAGE', m.type(), m.text().slice(0, 600)); });
 page.on('pageerror', (e) => console.log('ERROR', String(e.stack || e).slice(0, 900)));
-await page.goto('http://localhost:5190/'); await page.evaluate(() => localStorage.setItem('frost-heave-1', JSON.stringify({ learned: ['first-2', 'sanna-2', 'pim-2', 'magnus-2', 'oda-2'], won: Object.fromEntries(['bruno', 'sanna', 'pim', 'magnus'].map((k) => [k, { score: [15, 11], rally: 9 }])) }))); await page.reload();
+await page.goto('http://localhost:5190/'); await page.evaluate(() => localStorage.setItem('frost-heave-2', JSON.stringify({ learned: ['first-2', 'sanna-2', 'pim-2', 'magnus-2', 'oda-2'], won: Object.fromEntries(['bruno', 'sanna', 'pim', 'magnus'].map((k) => [k, { score: [15, 11], rally: 9 }])) }))); await page.reload();
 await page.waitForFunction(() => document.querySelector('.said')?.textContent === 'Click to begin', null, { timeout: 60000 }); await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(900);
 await page.evaluate(() => { window.slow = []; window.what = 'title'; let last = 0; const f = (t) => { if (last && t - last > 21) slow.push(`${Math.round(t - last)} ms: ${window.what}, ${fh.app.where}`); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
 await page.evaluate(async (who) => { const { TOUR } = await import('/src/game/tour.ts'); window.what = 'cup'; fh.app.toCup(TOUR.find((s) => s.who === who)); }, rival); await page.waitForTimeout(1200);

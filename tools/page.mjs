@@ -53,7 +53,7 @@ const base = join(process.env.LOCALAPPDATA, 'ms-playwright'), rev = readdirSync(
 const bro = await chromium.launch({ executablePath: join(base, rev, 'chrome-win64', 'chrome.exe'), headless: true, args: ['--headless=new', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 for (const name of want) {
   const s = SHOTS[name], [w, h] = s.size ?? [1920, 1080], page = await bro.newPage({ viewport: { width: w, height: h } }); page.setDefaultTimeout(120000); page.on('pageerror', (e) => console.log('ERROR', String(e.stack ?? e).slice(0, 700)));
-  await page.addInitScript((save) => localStorage.setItem('frost-heave-1', JSON.stringify(save)), s.save); await page.goto('http://localhost:5190/?still&menu&quality=high');
+  await page.addInitScript((save) => localStorage.setItem('frost-heave-2', JSON.stringify(save)), s.save); await page.goto('http://localhost:5190/?still&menu&quality=high');
   await page.waitForFunction(() => /Click|could not/.test(document.querySelector('#load .said')?.textContent ?? ''), null, { timeout: 60000 }); await page.mouse.click(5, 5);
   await page.evaluate(() => { document.querySelector('#load')?.remove(); window.T = 1000; window.run = async (s) => { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) { window.T += 1000 / 60; fh.app.frame(window.T); if (i % 30 === 29) await new Promise((f) => setTimeout(f)); } };
     // Plays on until that is so, at most two minutes.
